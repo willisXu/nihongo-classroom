@@ -4,7 +4,7 @@ import { COURSE_LESSONS, COURSE_LEVELS, KANA_LESSONS, levelLessons, unitOf } fro
 import type { CourseLevel } from '../data/types';
 import { DECK_META, metaItemIds, unseenWords, wordLearned } from '../data/vocab/meta';
 import {
-  activityStore, apiKeyStore, kanaLevel, kanaStore, lastExportStore, lessonStore, missStore, settingsStore, srsStore, writingStore,
+  activityStore, apiKeyStore, clockStore, clockState, kanaLevel, kanaStore, lastExportStore, lessonStore, missStore, settingsStore, srsStore, writingStore,
 } from '../state';
 import { useStore } from '../state/store';
 import {
@@ -18,6 +18,7 @@ import { daysBetween, formatDateZh, studyDayKey, studyDayStart } from '../lib/da
 import { Icon } from '../components/Icon';
 import { Meter } from '../components/Controls';
 import { Hanamaru } from '../components/Hanamaru';
+import { ClockNote } from '../components/ClockNote';
 import { PURPOSE_LABEL } from '../data/scenarios';
 import { homeScenarios } from '../lib/tutorPicks';
 import { usePageTitle } from '../lib/title';
@@ -58,6 +59,7 @@ export default function Home() {
   const settings = useStore(settingsStore);
   const apiKey = useStore(apiKeyStore);
   const misses = useStore(missStore);
+  const clockLast = useStore(clockStore);
 
   const next = nextLesson(lessons);
   const done = lessonsDone(lessons);
@@ -66,7 +68,11 @@ export default function Home() {
   const hira = countMastered(kana, HIRA_KEYS);
   const kata = countMastered(kana, KATA_KEYS);
   const days = streak(activity, now);
-  const tasks = todayTasks({ activity, kana, lessons, srs, writing, newPerDay: settings.newPerDay, now });
+  const tasks = todayTasks({ activity, kana, lessons, srs, writing, newPerDay: settings.newPerDay, reviewPerDay: settings.reviewPerDay, now });
+  // 手機的時間比上次用的時候還早：先提醒（複習頁也會先不評分，見 state/clock.ts）。
+  // 用真正的現在判斷：now 只在回到分頁、換日時更新，另一個視窗複習時這一頁也會重畫，拿舊的 now 比會誤報「時間倒退」
+  const realNow = Date.now();
+  const clock = clockState(realNow, clockLast, srs.cards);
   const tasksDone = tasks.filter((t) => t.done).length;
   const allDone = tasks.length > 0 && tasksDone === tasks.length;
   const mistakes = mistakeCount(kana, misses, srs.cards, writing);
@@ -136,6 +142,8 @@ export default function Home() {
           <Link to="/stats">看學習紀錄</Link>
         </p>
       </header>
+
+      {clock.kind !== 'ok' ? <ClockNote state={clock} now={realNow} /> : null}
 
       <div className="home-grid">
         <div className="home-main">

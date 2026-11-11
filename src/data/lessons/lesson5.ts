@@ -149,7 +149,7 @@ export const lesson: KanaLesson = {
             { ja: 'えんぴつ', kanji: '鉛筆', zh: '鉛筆' },
             { ja: 'しんぱい', kanji: '心配', zh: '擔心' },
             { ja: 'ありがとう', zh: '謝謝', note: 'う 讓 と 拉長一拍' },
-            { ja: 'こんばんは', r: 'konbanwa', zh: '晚上好', note: '最後的 は 是助詞，念 wa' },
+            { ja: 'こんばんは', r: 'konbanwa', zh: '晚安（晚上見面時說）', note: '最後的 は 是助詞，念 wa' },
           ],
         },
       ],

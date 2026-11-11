@@ -5,7 +5,8 @@
 import { SEION_CELLS } from '../data/kana';
 import { DECK_META, metaItemIds } from '../data/vocab/meta';
 import { kanaLevel, type Activity, type KanaDays, type KanaStats, type SrsData } from '../state';
-import { addDays, studyDayKey, studyDayStart } from './date';
+import { EARLIEST_TIME, addDays, studyDayKey, studyDayStart } from './date';
+import { hasActivity } from './progress';
 import type { CardState } from './srs';
 
 /** 學習日代號（2026-10-13）→ 那個學習日的開始時間（凌晨 4 點） */
@@ -73,11 +74,11 @@ export function calendar(activity: Activity, now: number, weeks: number): Calend
   );
 }
 
-/** 有學習的天數、最長連續天數、第一天（手機時間調快過、記在未來日期的紀錄不算） */
+/** 有學習的天數、最長連續天數、第一天（手機時間調快過、記在未來日期的紀錄不算；哪天算有學習和連續天數一樣） */
 export function studySummary(activity: Activity, now: number): { days: number; longest: number; first: string | null } {
   const today = studyDayKey(now);
   const keys = Object.keys(activity)
-    .filter((k) => k <= today && dayActivity(activity, k).total > 0)
+    .filter((k) => k <= today && hasActivity(activity, k))
     .sort();
   let longest = 0;
   let run = 0;
@@ -96,14 +97,19 @@ export interface WeekTotal {
   kana: number;
   review: number;
   writing: number;
+  /** 課文練習題、單元小測驗、模擬考的題數（和學習日曆一樣算進來：主要做練習題的那幾週，長條才不會看起來很少） */
+  drill: number;
 }
 
 /** 最近幾週每週的練習量（最後一週是這一週，算到今天；記在未來日期的紀錄不算） */
 export function weeklyTotals(activity: Activity, now: number, weeks: number): WeekTotal[] {
   return calendar(activity, now, weeks).map((col) =>
     col.reduce<WeekTotal>(
-      (w, d) => (d.future ? w : { ...w, kana: w.kana + d.act.kana, review: w.review + d.act.review, writing: w.writing + d.act.writing }),
-      { start: col[0].date, kana: 0, review: 0, writing: 0 },
+      (w, d) =>
+        d.future
+          ? w
+          : { ...w, kana: w.kana + d.act.kana, review: w.review + d.act.review, writing: w.writing + d.act.writing, drill: w.drill + d.act.drill },
+      { start: col[0].date, kana: 0, review: 0, writing: 0, drill: 0 },
     ),
   );
 }
@@ -127,11 +133,24 @@ function eachDay(firstKey: string, now: number): { key: string; date: number }[]
   return out;
 }
 
+/** 2026 年以前的日子：是手機時間錯了的時候記的（例如沒電後變成 2000 年） */
+const EARLIEST_KEY = studyDayKey(EARLIEST_TIME);
+
+/**
+ * 曲線從哪一天畫起：有紀錄的第一天。2026 年以前的不算（從那天畫起，真正的曲線會被擠成最右邊一小段），
+ * 只有那些的話從今天；那幾天的數字照樣接進曲線（從更早那一筆接著畫、算進累計）
+ */
+function firstDay(keys: string[], now: number): string | undefined {
+  if (!keys.length) return undefined;
+  return keys.filter((k) => k >= EARLIEST_KEY).sort()[0] ?? studyDayKey(now);
+}
+
 /** 學過的單字（每天學的新卡累加），從第一次背單字那天到今天 */
 export function vocabLearnedSeries(srs: SrsData, now: number): Point[] {
-  const first = Object.keys(srs.days)
-    .filter((k) => srs.days[k].fresh > 0)
-    .sort()[0];
+  const first = firstDay(
+    Object.keys(srs.days).filter((k) => srs.days[k].fresh > 0),
+    now,
+  );
   if (!first) return [];
   const days = eachDay(first, now);
   // 紀錄全都在今天以後（手機時間曾經調快、往西跨時區）：沒有可以畫的日子
@@ -148,7 +167,7 @@ export function vocabLearnedSeries(srs: SrsData, now: number): Point[] {
 
 /** 熟悉的平假名、片假名（每天最後的數字；沒有練的那天沿用前一天），從開始記錄那天到今天 */
 export function kanaMasterySeries(kanaDays: KanaDays, now: number): { h: Point[]; k: Point[] } {
-  const first = Object.keys(kanaDays).sort()[0];
+  const first = firstDay(Object.keys(kanaDays), now);
   if (!first) return { h: [], k: [] };
   const days = eachDay(first, now);
   if (!days.length) return { h: [], k: [] };

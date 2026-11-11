@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { fillBlank, fillTarget, grade, optionOrder, orderCorrect, shuffled, talkPitch, validAnswer, withAnswer } from '../src/components/Drill';
 import type { DrillItem } from '../src/data/types';
 import { parseJa } from '../src/lib/ja';
+import { COURSE_LESSON_DATA } from './lessonData';
+import { mock } from '../src/data/mock/n4';
 
 /** 固定的亂數（測試每次結果一樣） */
 function seeded(seed: number) {
@@ -54,6 +56,35 @@ describe('課文練習題', () => {
     const p = talkPitch([{ who: '店員《てんいん》' }, { who: '客《きゃく》' }, { who: '店員《てんいん》' }]);
     expect(p[0]).toBe(p[2]);
     expect(p[0]).not.toBe(p[1]);
+    // 同性別的兩個人、男生和店員：後說話的人換一個聽得出來的音高
+    const gap = (a: string, b: string) => {
+      const [x, y] = talkPitch([{ who: a }, { who: b }]);
+      return Math.abs(x - y);
+    };
+    expect(gap('リン', '鈴木《すずき》')).toBeGreaterThan(0.12);
+    expect(gap('田中《たなか》', '中村《なかむら》')).toBeGreaterThan(0.12);
+    expect(gap('田中《たなか》', '店員《てんいん》')).toBeGreaterThan(0.12);
+    expect(gap('店員《てんいん》', '田中《たなか》')).toBeGreaterThan(0.12);
+  });
+
+  it('課程和模擬考的對話聽力：同一題裡不同的人，音高都差得夠多', () => {
+    const items: { where: string; d: DrillItem }[] = [];
+    for (const l of COURSE_LESSON_DATA) for (const s of l.sections) for (const b of s.blocks) if (b.type === 'drill') for (const d of b.items) items.push({ where: `第 ${l.id} 課「${s.title}」`, d });
+    for (const s of mock.sections) for (const p of s.parts) for (const d of p.items) items.push({ where: `模擬考「${s.title}」`, d });
+    const bad: string[] = [];
+    let talks = 0;
+    for (const { where, d } of items) {
+      if (d.kind !== 'talk') continue;
+      talks++;
+      const pitch = talkPitch(d.lines);
+      const of = new Map(d.lines.map((ln, i) => [ln.who, pitch[i]]));
+      const who = [...of.keys()];
+      for (let i = 0; i < who.length; i++) for (let j = i + 1; j < who.length; j++) {
+        if (Math.abs(of.get(who[i])! - of.get(who[j])!) <= 0.12) bad.push(`${where}：${who[i]} 和 ${who[j]}`);
+      }
+    }
+    expect(talks).toBeGreaterThan(20);
+    expect(bad).toEqual([]);
   });
 
   it('⟦⟧ 題答完：念法題、寫法題把要考的詞換成「漢字《讀音》」，換句話說照原句', () => {

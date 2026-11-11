@@ -5,6 +5,7 @@ import type { Inline, LessonBlock, LessonWord } from '../src/data/types';
 import { getStrokePaths } from '../src/lib/strokes';
 import { loadLesson, preloadLesson } from '../src/data/lessons';
 import { asPreload, preloading } from '../src/data/lessons/preload';
+import { homeworkInlines } from '../src/lib/homework';
 
 /** 課文裡刻意提早出現的詞（發音說明的例子，不是要學的單字） */
 const TEXT_PREVIEW: Record<number, string[]> = {
@@ -107,7 +108,7 @@ describe('五十音課程', () => {
           const miss = Array.from(word).filter((c) => /[\u3040-\u30ff]/.test(c) && !allowed.has(c));
           if (miss.length) bad.push(`${where}「${word}」：${miss.join(' ')}`);
         };
-        const texts: Inline[] = [lesson.summary, ...lesson.homework];
+        const texts: Inline[] = [lesson.summary, ...lesson.homework.flatMap(homeworkInlines)];
         for (const s of lesson.sections) for (const b of s.blocks) texts.push(...blockTexts(b));
         for (const t of texts) {
           // [[漢字|かな]] 看讀音；[[かな|念法]] 看字本身（例如 なつは 標出念 なつわ）
@@ -125,7 +126,7 @@ describe('五十音課程', () => {
       });
 
       it('practice and writing links open the scope of this lesson', () => {
-        const texts: Inline[] = [lesson.summary, ...lesson.homework, ...(lesson.next ? [lesson.next] : [])];
+        const texts: Inline[] = [lesson.summary, ...lesson.homework.flatMap(homeworkInlines), ...(lesson.next ? [lesson.next] : [])];
         for (const s of lesson.sections) for (const b of s.blocks) texts.push(...blockTexts(b));
         const bad: string[] = [];
         for (const t of texts) {
@@ -148,7 +149,7 @@ describe('五十音課程', () => {
       });
 
       it('inline markup is well-formed', () => {
-        const texts: Inline[] = [lesson.summary, ...lesson.homework, ...(lesson.next ? [lesson.next] : [])];
+        const texts: Inline[] = [lesson.summary, ...lesson.homework.flatMap(homeworkInlines), ...(lesson.next ? [lesson.next] : [])];
         for (const s of lesson.sections) for (const b of s.blocks) texts.push(...blockTexts(b));
         for (const t of texts) expect(inlineOk(t), t).toBeNull();
       });

@@ -126,15 +126,36 @@ export function romaji(input: string): string {
 /** 詞尾是 は 卻不是助詞的詞（分詞讀音裡單獨成一段時照字念） */
 const HA_WORDS = new Set(['はは', 'ははは']);
 
+/** 常見的、中間有 は、へ 的詞（不是助詞）：沒有空格時先拿掉再判斷 */
+const INNER_HA = /おはよう|ごはん|ゆうはん|たいへん|おはし|おはな/g;
+
+/**
+ * 讀音完全沒有空格時，分不出一段中間的 は、へ 是詞的一部分（ごはん、たいへん）還是助詞（わたしはたいわんじんです）。
+ * 標點、を 的前後一定是分界；一小段的開頭、結尾的 は 照分詞規則判斷得出來，中間的才分不出來。
+ * 片假名的 ハ、ヘ 不是助詞（助詞都寫平假名），不算。
+ */
+function unclearParticle(reading: string): boolean {
+  return reading
+    .replace(INNER_HA, '')
+    .split(/[、。？！!?,.「」『』（）()・…―〜～を]+/u)
+    .some((part) => /.[はへ]./u.test(part));
+}
+
 /**
  * 分好詞（詞和詞之間有空格）的假名讀音轉羅馬拼音：每一段最後的 は、へ 是助詞，念 wa、e
- * （こんにちは、では 這類說法最後的 は 也念 wa，正好一樣）。
+ * （こんにちは、では 這類說法最後的 は 也念 wa，正好一樣）。「、」「。」後面也是一段的開頭。
  * AI 家教用：還在學五十音時，每句日文下面附上拼音。
+ * 讀音完全沒有空格、又有分不出是不是助詞的 は、へ 時回傳空字串（不顯示拼音）：
+ * 照字拼會把助詞 は 拼成 ha，剛學假名的人照著念就學錯了（AI 有時沒照指示在文節之間空格）。
  */
 export function phraseRomaji(reading: string): string {
-  return reading
+  const text = reading.trim();
+  if (!/[\s　]/.test(text) && unclearParticle(text)) return '';
+  return text
     .split(/[\s　]+/)
     .filter(Boolean)
+    // 「、」「。」後面是新的一段：わたしは、… 的 は 也是助詞
+    .flatMap((seg) => seg.match(/[^、。？！!?]+[、。？！!?]*|[、。？！!?]+/gu) ?? [seg])
     .map((seg) => {
       const m = /^(.*?)([はへ])([、。？！!?,.]*)$/u.exec(seg);
       if (!m || HA_WORDS.has(m[1] + m[2])) return romaji(seg);

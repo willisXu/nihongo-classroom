@@ -4,18 +4,20 @@ import '@fontsource/klee-one/600.css';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   CONVERSATION_SCHEMA, CORRECTION_SCHEMA, LEVEL_LABEL, LEVEL_SHORT, OPENING_MESSAGE, PURPOSE_LABEL, QUIZ_SCHEMA, SCENARIOS,
-  conversationSystem, correctionSystem, quizSystem, quizUserMessage, sanitizeCorrection, sanitizeFeedback, sanitizeQuiz, sanitizeTurn,
+  conversationSystem, correctionMessage, correctionSystem, quizSpeech, quizSystem, quizUserMessage, sanitizeCorrection, sanitizeFeedback,
+  sanitizeQuiz, sanitizeTurn,
   type ConversationTurn, type Correction, type Purpose, type QuizQuestion, type Scenario,
 } from '../data/tutor';
 // 單字資料（約 500 kB）只有「AI 出題」用得到：按下出題時才載入（見 AiQuiz 的 generate）
-import type { Deck } from '../data/types';
+import type { Deck, VocabItem } from '../data/types';
 import { KANA_LESSONS } from '../data/lessons/meta';
 import {
-  addUsage, apiKeyStore, kanaStore, lessonStore, settingsStore, srsStore, updateSettings, type SrsData, type TutorLevel,
+  addUsage, apiKeyStore, kanaStore, lessonStore, settingsStore, srsStore, updateSettings, type LessonProgress, type SrsData, type TutorLevel,
 } from '../state';
 import { isObj, num, oneOf, str, useStore } from '../state/store';
 import { TutorError, callJSON, estimateCost, preloadClaudeApi, toTutorError } from '../lib/claude';
 import { kanaCourseDone, learnedGrammar, learnedKana, nextKanaLesson, suggestedLevel } from '../lib/progress';
+import { courseWordGroups, quizWordIds, scenarioList } from '../lib/tutorPicks';
 import { phraseRomaji } from '../lib/romaji';
 import { speak } from '../lib/speech';
 import { usePageTitle } from '../lib/title';
@@ -54,9 +56,19 @@ const sameKana = (a: string, b: string) => a.replace(/\s/g, '') === b.replace(/\
 type Phase = 'connect' | 'reply';
 const WAIT_LABEL: Record<Phase, string> = { connect: '正在連線…', reply: 'AI 正在回覆…' };
 
-/** 一句日文下面的羅馬拼音（還在學五十音時才顯示） */
-function RomajiLine({ reading, className = 'b-romaji' }: { reading: string; className?: string }) {
-  const text = phraseRomaji(reading);
+/**
+ * 拼音照哪一個轉：AI 有時沒在讀音的文節之間空格，原句（只用假名的程度也是全假名）卻有空格，
+ * 這時用原句，助詞 は、へ 才分得出來（見 lib/romaji.ts 的 phraseRomaji）。
+ */
+function romajiOf(reading: string, ja: string): string {
+  if (!reading) return phraseRomaji(ja);
+  const spaced = (t: string) => /[\s　]/.test(t.trim());
+  return phraseRomaji(!spaced(reading) && spaced(ja) && !/\p{Script=Han}/u.test(ja) ? ja : reading);
+}
+
+/** 一句日文下面的羅馬拼音（還在學五十音時才顯示）；分不出助詞的時候不顯示（見 phraseRomaji） */
+function RomajiLine({ reading, ja, className = 'b-romaji' }: { reading: string; ja: string; className?: string }) {
+  const text = romajiOf(reading, ja);
   return text ? <p className={className}>{text}</p> : null;
 }
 
@@ -305,7 +317,7 @@ export default function Tutor() {
             <Corrector level={level} knownKana={knownKana} grammar={grammar} isShown={shown('correct')} />
           </div>
           <div hidden={mode !== 'quiz'}>
-            <AiQuiz level={level} />
+            <AiQuiz level={level} grammar={grammar} />
           </div>
         </>
       )}
@@ -432,7 +444,7 @@ const ChatEntries = memo(function ChatEntries({
               {e.turn.reading}
             </p>
           ) : null}
-          {romajiOn ? <RomajiLine reading={e.turn.reading || e.turn.reply} /> : null}
+          {romajiOn ? <RomajiLine reading={e.turn.reading} ja={e.turn.reply} /> : null}
           {showTranslation ? <p className="b-zh">{e.turn.translation}</p> : null}
         </div>
       </div>
@@ -460,7 +472,7 @@ const ChatEntries = memo(function ChatEntries({
                   {e.feedback.reading}
                 </p>
               ) : null}
-              {romajiOn && e.feedback.corrected ? <RomajiLine reading={e.feedback.reading || e.feedback.corrected} /> : null}
+              {romajiOn && e.feedback.corrected ? <RomajiLine reading={e.feedback.reading} ja={e.feedback.corrected} /> : null}
               {e.feedback.explanation ? <p className="fb-why">{e.feedback.explanation}</p> : null}
             </div>
           )
@@ -541,7 +553,8 @@ function Conversation({
     setError(null);
     try {
       const res = await ask<unknown>({
-        system: conversationSystem(sc, level, knownKana, romajiOn, grammar),
+        // 羅馬拼音開關不影響系統提示：會話中途切換時，前面整段對話的快取照樣用得到
+        system: conversationSystem(sc, level, knownKana, grammar),
         messages: msgs,
         schema: CONVERSATION_SCHEMA,
         maxTokens: 4000,
@@ -707,7 +720,9 @@ function Conversation({
   }, [entries]);
 
   if (!scenario) {
-    const list = SCENARIOS.filter((s) => filter === 'all' || s.purpose === filter);
+    // 還沒到 N4 程度時，只出現在 N4 課程的情境（請假、接待客戶…）標「建議 N4」、排到後面；
+    // 不藏起來：想練也可以選，系統提示會讓 AI 接受簡單的說法（見 data/tutor.ts 的 advancedScenario）
+    const list = scenarioList(level, filter);
     return (
       <section aria-labelledby="h-pick">
         <div className="h2row">
@@ -723,9 +738,12 @@ function Conversation({
           />
         </div>
         <div className="scenario-grid">
-          {list.map((s) => (
+          {list.map(({ scenario: s, advanced }) => (
             <button key={s.id} type="button" className="card scenario" onClick={() => start(s)}>
-              <span className="pill">{PURPOSE_LABEL[s.purpose]}</span>
+              <span className="sc-tags">
+                <span className="pill">{PURPOSE_LABEL[s.purpose]}</span>
+                {advanced ? <span className="pill pill-mark">建議 N4</span> : null}
+              </span>
               <span className="sc-title">{s.title}</span>
               <span className="sc-setup">{s.setup}</span>
               <span className="sc-goal">
@@ -737,6 +755,7 @@ function Conversation({
         </div>
         <p className="small">
           程度：{LEVEL_LABEL[level]}。每次 AI 回覆會附上{level === 'kana' ? '羅馬拼音' : '假名讀音'}、中文翻譯，以及對你上一句的批改。
+          {list.some((x) => x.advanced) ? '標「建議 N4」的情境比較難，也可以練：AI 會讓你用簡單的說法完成。' : ''}
         </p>
       </section>
     );
@@ -869,7 +888,7 @@ function Conversation({
                     {s.reading}
                   </span>
                 ) : null}
-                {romajiOn ? <span className="sugg-romaji">{phraseRomaji(s.reading || s.ja)}</span> : null}
+                {romajiOn && romajiOf(s.reading, s.ja) ? <span className="sugg-romaji">{romajiOf(s.reading, s.ja)}</span> : null}
                 <span className="sugg-zh">{s.zh}</span>
               </button>
             ))}
@@ -1008,8 +1027,9 @@ function Corrector({ level, knownKana, grammar, isShown }: { level: TutorLevel; 
     setError(null);
     try {
       const res = await ask<unknown>({
-        system: correctionSystem(level, knownKana, romajiOn, grammar),
-        messages: [{ role: 'user', content: intended ? `${text}\n（我想表達：${intended}）` : text }],
+        system: correctionSystem(level, knownKana, grammar),
+        // 句子用標籤包起來：句子本身是請求（「日本語で答えてください」）時，模型才不會照著做
+        messages: [{ role: 'user', content: correctionMessage(text, intended) }],
         schema: CORRECTION_SCHEMA,
         maxTokens: 6000,
         effort: 'medium',
@@ -1107,7 +1127,7 @@ function Corrector({ level, knownKana, grammar, isShown }: { level: TutorLevel; 
                 {r.result.reading}
               </p>
             ) : null}
-            {romajiOn ? <RomajiLine reading={r.result.reading || r.result.corrected} /> : null}
+            {romajiOn ? <RomajiLine reading={r.result.reading} ja={r.result.corrected} /> : null}
             <p className="b-zh">{r.result.translation}</p>
             {r.result.issues.length ? (
               <ul className="issues">
@@ -1136,7 +1156,7 @@ function Corrector({ level, knownKana, grammar, isShown }: { level: TutorLevel; 
                           {a.reading}
                         </span>
                       ) : null}
-                      {romajiOn ? <span className="small">{phraseRomaji(a.reading || a.ja)}</span> : null}
+                      {romajiOn && romajiOf(a.reading, a.ja) ? <span className="small">{romajiOf(a.reading, a.ja)}</span> : null}
                       <span className="small">{a.zh}</span>
                     </li>
                   ))}
@@ -1168,21 +1188,23 @@ function loadQuiz(): { focus: QuizFocus; questions: QuizQuestion[]; idx: number;
   return { focus: oneOf(r.focus, ['mixed', 'kana', 'vocab'] as const, 'mixed'), questions, idx, picked, score };
 }
 
-/** 出題參考的單字：背過的字（常忘的、快到期的優先）；背過的太少時，補上只用學過的假名寫得出來的 N5 單字 */
-function quizWords(decks: Deck[], srs: SrsData, learned: string) {
-  const seen = decks
-    .flatMap((d) => d.items)
+/**
+ * 出題參考的單字：背過的字（常忘的、快到期的優先）和課程教過的字（最近幾課優先），見 lib/tutorPicks.ts 的 quizWordIds。
+ * 還沒上初級課程時，用只用學過的假名寫得出來的 N5 單字。
+ */
+function quizWords(decks: Deck[], srs: SrsData, lessons: LessonProgress, learned: string): VocabItem[] {
+  const byId = new Map(decks.flatMap((d) => d.items).map((it) => [it.id, it]));
+  const seen = [...byId.values()]
     .filter((it) => srs.cards[it.id]?.reps)
     .sort((a, b) => (srs.cards[b.id]?.lapses ?? 0) - (srs.cards[a.id]?.lapses ?? 0) || (srs.cards[a.id]?.due ?? 0) - (srs.cards[b.id]?.due ?? 0))
-    .slice(0, 25);
-  if (seen.length >= 8) return seen;
-  // 還沒背單字：從 N5 挑只用學過假名寫得出來的詞
+    .map((it) => it.id);
   const allowed = new Set(Array.from(learned + 'ー'));
-  const pool = decks[0].items.filter((it) => Array.from(it.kana).every((c) => allowed.has(c)));
-  return [...seen, ...pool.slice(0, 25 - seen.length)];
+  const fallback = decks[0].items.filter((it) => Array.from(it.kana).every((c) => allowed.has(c))).map((it) => it.id);
+  const groups = courseWordGroups(lessons).map((g) => g.filter((id) => byId.has(id)));
+  return quizWordIds({ seen, lessons: groups, fallback }).map((id) => byId.get(id)!);
 }
 
-function AiQuiz({ level }: { level: TutorLevel }) {
+function AiQuiz({ level, grammar }: { level: TutorLevel; grammar: string[] }) {
   const [phase, setPhase] = useState<Phase>('connect');
   const lessons = useStore(lessonStore);
   const kana = useStore(kanaStore);
@@ -1227,9 +1249,9 @@ function AiQuiz({ level }: { level: TutorLevel }) {
         throw new TutorError('載入單字資料失敗。請確認網路連線，重新整理頁面後再試一次。', 'network');
       }
       if (ctrl.signal.aborted) return;
-      const words = quizWords(decks, srsStore.get(), learned);
+      const words = quizWords(decks, srsStore.get(), lessons, learned);
       const res = await ask<unknown>({
-        system: quizSystem(level),
+        system: quizSystem(level, grammar),
         messages: [
           {
             role: 'user',
@@ -1350,7 +1372,8 @@ function AiQuiz({ level }: { level: TutorLevel }) {
           {q.ja ? (
             <div className="aq-ja">
               <span lang="ja">{q.ja}</span>
-              <SpeakIcon text={q.ja} />
+              {/* 念之前拿掉讀音的括號（学校（がっこう）會念兩次）；按鈕名稱用同一個字串 */}
+              <SpeakIcon text={quizSpeech(q.ja)} />
             </div>
           ) : null}
           <div className="q-opts">

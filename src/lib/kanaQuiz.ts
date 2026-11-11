@@ -71,16 +71,30 @@ export function buildPool(rows: string[], script: QuizScript, mode: QuizMode): Q
   return pool;
 }
 
-export function weightOf(item: QuizItem, stats: KanaStats): number {
+const DAY_MS = 86_400_000;
+/** 熟悉的字（連對 3 次）多久沒考算「有一陣子」：權重從 1 回到 2，偶爾拿出來複習 */
+export const STALE_DAYS = 7;
+/** 超過這麼久沒考：權重和沒練過的字一樣（3） */
+export const LONG_STALE_DAYS = 30;
+
+/**
+ * 出題的權重：沒練過 3；答錯越多次越常出（最多 7）；連對越多越少出；熟悉的字 1。
+ * 熟悉的字很久沒考，權重回到 2、3（只影響出題，「熟悉」的判定照舊是連對 3 次）：上了初級課程以後，
+ * 每天的假名測驗只在有錯字時出現，練熟一次的字之後就再也考不到。不知道最後作答時間（舊紀錄）的照舊當成剛考過。
+ */
+export function weightOf(item: QuizItem, stats: KanaStats, now = Date.now()): number {
   const e = stats[item.key];
   if (!e) return 3;
-  if (e.s >= 3) return 1;
+  if (e.s >= 3) {
+    const days = e.t > 0 ? (now - e.t) / DAY_MS : 0;
+    return days > LONG_STALE_DAYS ? 3 : days > STALE_DAYS ? 2 : 1;
+  }
   return 3 + Math.min(e.w, 4) - Math.min(e.s, 2);
 }
 
-export function pickItem(pool: QuizItem[], stats: KanaStats, lastKey: string | null, rand: () => number = Math.random): QuizItem {
+export function pickItem(pool: QuizItem[], stats: KanaStats, lastKey: string | null, rand: () => number = Math.random, now = Date.now()): QuizItem {
   const items = pool.length > 1 ? pool.filter((it) => it.key !== lastKey) : pool;
-  const w = items.map((it) => weightOf(it, stats));
+  const w = items.map((it) => weightOf(it, stats, now));
   const total = w.reduce((a, b) => a + b, 0);
   let x = rand() * total;
   for (let i = 0; i < items.length; i++) {

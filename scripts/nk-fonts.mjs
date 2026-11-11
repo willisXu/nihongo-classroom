@@ -6,14 +6,14 @@
  * 再依「哪一頁會用到」分成很多小檔，配合 unicode-range，瀏覽器只下載這一頁需要的那幾個檔：
  *
  *   1. 收字（collectChars）：標題字型收畫面程式（.tsx）裡的字和資料的標題欄位；假名字型收日文片段；
- *      單字卡背面的中文解釋另外一套（NK Meaning）。英數、標點、假名整段都收，動態的數字和假名不會缺字。
+ *      單字卡背面的意思先用標題字型，標題字型沒有的字另外一套（NK Meaning）。英數、標點、假名整段都收，動態的數字和假名不會缺字。
  *   2. 分組（groupChars）：英數、假名照碼位分成幾組（BASE_GROUPS）；其他的字跟著用到它的檔案走——
  *      很多頁都有的字放「常用」一組（56 課的課文算同一頁），好幾課都有的字放「課文共用」組
  *      （照第一次出現的課排），其餘放到字最少的那個檔的組裡，照在檔案裡出現的順序排
  *      （同一課、同一段的字放在一起）。標題字型另外分辨哪些字真的出現在標題裡（displayHotChars：
  *      從 CSS 找出用標題字型的元素，再到 .tsx 裡找這些元素包住的文字，加上資料的標題欄位）；
  *      只是收著備用、畫面上其實用內文字型的字，放在「其餘」的組（檔名 display-rest-…），平常不會下載，
- *      離線版也不預先下載。
+ *      離線版也不預先下載。單字卡背面的意思也用標題字型顯示（cardBacks：每副牌組一個「卡片背面」的檔）。
  *   3. 每組裁成一個 woff2，產生 src/fonts/generated/nk-fonts.css（不進版控）。
  *
  * 標題文字如果來自 .tsx 裡的陣列，請用 title: '…' 欄位（DISPLAY_FIELDS），字才會分到那一頁的組。
@@ -36,7 +36,7 @@ const CACHE_VERSION = 'v2';
  * core：幾頁都有的字算「常用」（課文 56 個檔算同一頁，見 pageOf）；chunk：每個檔最多幾個字。
  * lessonCore：不算常用、但好幾課都有的字，放進「課文共用」組（照第一次出現的課排，lessonChunk 個字一個檔）。
  * 這幾個數字是實際量過各頁的下載量後選的（常用組太大，每一頁都要多下載；太小，檔案數變多）。
- * NK Meaning 只在單字卡背面用，照牌組分，不設常用組。
+ * NK Meaning 只在單字卡背面用（標題字型沒有的字），照牌組分，不設常用組。
  */
 export const FAMILIES = [
   { family: 'NK Display', pkg: '@expo-google-fonts/lxgw-wenkai-tc', file: '700Bold/LXGWWenKaiTC_700Bold.ttf', weight: 700, prefix: 'display', chars: 'display', base: 'split', core: 5, chunk: 24, lessonCore: 5, lessonChunk: 60 },
@@ -105,6 +105,17 @@ const isLessonMeta = (file) => /(^|[\\/])data[\\/]lessons[\\/]meta\.ts$/.test(fi
 const lessonBlocks = (file, text) => (/(^|[\\/])data[\\/]lessons[\\/]/.test(file) ? objectTops(text) : []);
 const fieldOf = (top, name) => new RegExp(`\\b${name}: '([^']*)'`).exec(top)?.[1] ?? '';
 
+/**
+ * 單字卡背面的意思（.f-zh）：牌組檔（data/vocab）裡每張卡片的 zh，照卡片的順序接起來。
+ * 例句的 zh 不算（例句的翻譯用內文字型）
+ */
+export function cardMeanings(file, text) {
+  if (!/(^|[\\/])data[\\/]vocab[\\/]/.test(file)) return '';
+  let out = '';
+  for (const top of objectTops(text)) if (/\bid: '/.test(top)) out += fieldOf(top, 'zh');
+  return out;
+}
+
 /** 資料檔裡用標題字型顯示的文字：標題欄位，加上課文提醒框的印章文字（callout 的 label，例如「注意」「技巧」） */
 function displayFieldText(file, text) {
   let out = '';
@@ -116,11 +127,12 @@ function displayFieldText(file, text) {
 /**
  * 從原始碼找出會顯示的字。sources：[{ file, text }]
  * - display（標題字型）：畫面程式（.tsx）裡的字，加上資料裡當標題顯示的欄位；
- *   課文內文、單字解釋、家教提示詞用的是內文字型，不收。
+ *   課文內文、單字列表的解釋、家教提示詞用的是內文字型，不收。
  * - ja（假名字型）：含假名的一串日文（「は」念「わ」這種中文說明裡夾的「念」不算），加上 kanji 欄位，
  *   和課文裡單字、對照、會話、短文區塊的小標題（.rowtitle 用假名字型，標題是中文也一樣）。
  *   課程摘要的文法名稱不收：只在課程列表顯示，用系統字型。
- * 兩套都另外收英數字、全形標點和全部假名；假名字型再加上刪節號（課程列表的假名太多時用「…」）。
+ * - meaning（NK Meaning）：單字卡背面的意思（cardMeanings）裡、標題字型沒有的字。
+ * 前兩套都另外收英數字、全形標點和全部假名；假名字型再加上刪節號（課程列表的假名太多時用「…」）。
  */
 export function collectChars(sources) {
   const display = new Set();
@@ -145,7 +157,7 @@ export function collectChars(sources) {
     }
     // 模擬考題組附的短文（reading: { title: '…' }）：標題也是 .rowtitle
     if (/(^|[\\/])data[\\/]mock[\\/]/.test(file)) for (const m of text.matchAll(/\breading: \{\s*title: '([^']*)'/g)) for (const ch of m[1]) ja.add(ch);
-    if (/(^|[\\/])data[\\/]vocab[\\/]/.test(file)) for (const m of text.matchAll(/\bzh: '([^']+)'/g)) for (const ch of m[1]) meaning.add(ch);
+    for (const ch of cardMeanings(file, text)) meaning.add(ch);
     // 課程摘要的文法名稱（grammar: ['〜歳', '〜に住んでいます']）只在課程列表顯示，用系統字型（app.css 的 .sys-ja）：
     // 收假名字型的字時跳過，課程列表才不會為了這些字下載一堆字型檔
     const jaText = isLessonMeta(file) ? text.replace(/\bgrammar: \[[^\]]*\]/g, '') : text;
@@ -290,16 +302,35 @@ export const BASE_GROUPS = {
   ],
 };
 
+/** cardBacks 的「卡片背面」檔：牌組檔的檔名加上這個 */
+const CARD_BACK = '#卡片背面';
 /** 第幾課（課文檔 data/lessons/lessonN.ts）；不是課文檔的話 undefined */
 const lessonNo = (file) => {
   const m = /(?:^|[\\/])data[\\/]lessons[\\/]lesson(\d+)\.ts$/.exec(file);
   return m ? Number(m[1]) : undefined;
 };
 /**
- * 算「幾頁都有」時的頁：課文 56 個檔都是課文頁，算同一頁。
+ * 算「幾頁都有」時的頁：課文 56 個檔都是課文頁，算同一頁；7 副牌組的「卡片背面」（cardBacks）都在複習頁，也算同一頁。
  * 不然課程越多，越多課文的漢字被當成「常用」，首頁、複習這些頁也要下載。
  */
-const pageOf = (file) => (lessonNo(file) === undefined ? file : 'data/lessons/lesson*');
+const pageOf = (file) => (lessonNo(file) !== undefined ? 'data/lessons/lesson*' : file.endsWith(CARD_BACK) ? CARD_BACK : file);
+
+/**
+ * 單字卡背面的意思（.f-zh）先用標題字型，但畫面程式和標題欄位裡看不到這些字（是資料）：
+ * 標題字型有、在別的地方又不是標題字的字（例如「號碼」的「號」只出現在說明文字裡），原本會分到「其餘」組，
+ * 不預先下載——線上複習時一張一張下載，離線時那幾個字換成系統字型，同一個詞裡楷書和黑體混在一起。
+ * 所以每副牌組加一個「卡片背面」的檔（檔名後面加 #卡片背面），把這些字當成它的標題字，分到一般的組（預先下載）；
+ * 7 副牌組的卡片都在複習頁顯示，算同一頁。已經是別的地方的標題字的不加：照原本的組，其他頁要下載的檔不變。
+ * files：標題字型每個檔的 { file, text, chars, hot }；display：標題字型收的字
+ */
+export function cardBacks(files, display) {
+  const hotElsewhere = new Set(files.flatMap((f) => [...f.hot]));
+  return files.flatMap((f) => {
+    const text = cardMeanings(f.file, f.text);
+    const chars = new Set([...text].filter((ch) => display.has(ch) && !hotElsewhere.has(ch)));
+    return chars.size ? [{ file: f.file + CARD_BACK, text, chars, hot: chars }] : [];
+  });
+}
 
 /**
  * 把一套字型要收的字分組，每組之後裁成一個 woff2。
@@ -362,7 +393,9 @@ export function groupChars(
     }
   }
 
-  const rank = (key) => baseGroups.findIndex(([k]) => k === key) + 1 || (key === 'core' ? 10 : key === 'lessons' ? 15 : key.startsWith('hot:') ? 20 : 30);
+  // 卡片背面的組排在各頁的組後面：檔名照順序編號，這樣加了卡片背面也不會讓各頁的字型檔改名（離線版更新時才不用重新下載）
+  const rank = (key) =>
+    baseGroups.findIndex(([k]) => k === key) + 1 || (key === 'core' ? 10 : key === 'lessons' ? 15 : key.startsWith('hot:') ? (key.endsWith(CARD_BACK) ? 25 : 20) : 30);
   const keys = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0));
   const out = [];
   for (const key of keys) {
@@ -447,25 +480,15 @@ async function subsetCached(subsetFont, tools, font, fontHash, text) {
   return out;
 }
 
-/** 產生裁過的字型和 CSS；回傳統計（給建置訊息用） */
-export async function generateFonts() {
-  const { default: subsetFont } = await import('subset-font');
-  const tools = toolVersions();
-  const srcDir = join(ROOT, 'src');
-  const sources = walk(srcDir).map((p) => ({ file: relative(srcDir, p).split(sep).join('/'), text: readFileSync(p, 'utf8') }));
+/**
+ * 每套字型怎麼分組（還沒裁字）：[{ fam, groups }]，groups 見 groupChars。
+ * sources：src 底下的 .ts、.tsx（[{ file（相對於 src 的路徑）, text }]）；css：app.css 的內容
+ */
+export function planFonts(sources, css) {
   const sets = collectChars(sources);
   const perFile = sources.map((s) => ({ ...s, sets: collectChars([s]) }));
-  const selectors = fontSelectors(readFileSync(join(srcDir, 'styles/app.css'), 'utf8'), (body) => /var\(--font-display\)|'NK Display'/.test(body));
-  const fonts = new Map();
-  const files = new Map();
-  const rules = ['/* 由 scripts/nk-fonts.mjs 在建置時產生，不要手動修改 */'];
-  const stats = [];
-  for (const fam of FAMILIES) {
-    if (!fonts.has(fam.pkg + fam.file)) {
-      const buf = readFileSync(fontPath(fam));
-      fonts.set(fam.pkg + fam.file, { buf, hash: createHash('sha256').update(buf).digest('hex') });
-    }
-    const font = fonts.get(fam.pkg + fam.file);
+  const selectors = fontSelectors(css, (body) => /var\(--font-display\)|'NK Display'/.test(body));
+  return FAMILIES.map((fam) => {
     const famFiles = perFile.map((f) => {
       // 收字時每個檔都加上整段的英數、標點、假名；分組只看檔案裡真的有的字
       const inText = new Set(f.text);
@@ -473,7 +496,27 @@ export async function generateFonts() {
       const hot = fam.chars === 'display' ? new Set([...displayHotChars(f, selectors)].filter((ch) => chars.has(ch))) : chars;
       return { file: f.file, text: f.text, chars, hot };
     });
-    const groups = groupChars(sets[fam.chars], famFiles, fam);
+    if (fam.chars === 'display') famFiles.push(...cardBacks(famFiles, sets.display));
+    return { fam, groups: groupChars(sets[fam.chars], famFiles, fam) };
+  });
+}
+
+/** 產生裁過的字型和 CSS；回傳統計（給建置訊息用） */
+export async function generateFonts() {
+  const { default: subsetFont } = await import('subset-font');
+  const tools = toolVersions();
+  const srcDir = join(ROOT, 'src');
+  const sources = walk(srcDir).map((p) => ({ file: relative(srcDir, p).split(sep).join('/'), text: readFileSync(p, 'utf8') }));
+  const fonts = new Map();
+  const files = new Map();
+  const rules = ['/* 由 scripts/nk-fonts.mjs 在建置時產生，不要手動修改 */'];
+  const stats = [];
+  for (const { fam, groups } of planFonts(sources, readFileSync(join(srcDir, 'styles/app.css'), 'utf8'))) {
+    if (!fonts.has(fam.pkg + fam.file)) {
+      const buf = readFileSync(fontPath(fam));
+      fonts.set(fam.pkg + fam.file, { buf, hash: createHash('sha256').update(buf).digest('hex') });
+    }
+    const font = fonts.get(fam.pkg + fam.file);
     let bytes = 0;
     for (const [n, g] of groups.entries()) {
       const cps = g.chars.map((ch) => ch.codePointAt(0));

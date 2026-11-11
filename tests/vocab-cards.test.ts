@@ -7,6 +7,7 @@ import { courseLessonById } from '../src/data/lessons/meta';
 import { deckAllLearned, deckItemIds, exampleSpeech, romajiOf, speechText, vocabSearchQuery, vocabSearchText } from '../src/lib/vocab';
 import { romaji } from '../src/lib/romaji';
 import { voiceRank } from '../src/lib/speech';
+import { kanaSay } from '../src/lib/ja';
 
 const ALL = DECKS.flatMap((d) => d.items);
 const HAS_KANJI = /[一-鿿々〆]/;
@@ -31,8 +32,9 @@ describe('單字發音', () => {
   it('例句指定的念法（say）只把容易念錯的漢字換成假名，其他照原句', () => {
     const withSay = ALL.filter((it) => it.ex?.say);
     // N4 課程單字、N4 補充單字的例句是用課文的標記寫的，念法和課文一樣（何→なに、今→いま…，見 lib/ja.ts 的 jaSpeech）；
-    // 其他牌組只有少數幾句：辛い、角、開く、降りる、何色，和 台北（念 タイペイ，語音引擎會念成 たいほく）
-    expect(withSay.filter((it) => !/^n4(plus)?-/.test(it.id)).length).toBe(15);
+    // 其他牌組只有少數幾句：辛い、角、開く、降りる、何色、數東西的 十（とお，語音引擎會念成 じゅう）、台北（念 タイペイ，語音引擎會念成 たいほく），
+    // 「三十分」（語音引擎可能斷成 三＋十分〔じゅうぶん〕，改用數字 30分），和「〜はいりません」（は 和 いり 可能被連成 入り〔はいり〕，改寫 要り）
+    expect(withSay.filter((it) => !/^n4(plus)?-/.test(it.id)).length).toBe(21);
     for (const it of withSay) {
       const ex = it.ex!;
       expect(exampleSpeech(ex), it.id).toBe(ex.say);
@@ -45,7 +47,8 @@ describe('單字發音', () => {
         at = i + part.length;
       }
     }
-    for (const it of ALL) if (it.ex && !it.ex.say) expect(exampleSpeech(it.ex)).toBe(it.ex.ja);
+    // 沒有指定念法的例句：和課文同一套規則，從讀音對出容易念錯的詞改念讀音（細節在 tests/card-speech.test.ts）
+    for (const it of ALL) if (it.ex && !it.ex.say) expect(exampleSpeech(it.ex)).toBe(kanaSay(it.ex.ja, it.ex.kana));
   });
 
   it('同一個漢字、不同讀音的卡片，念出來的也不同', () => {
@@ -305,7 +308,7 @@ describe('單字 id', () => {
 
   it('isCardId：照牌組摘要的字首和數量判斷（不用載入單字資料），比較新版才有的卡片不認得', () => {
     expect(ALL.every((it) => isCardId(it.id))).toBe(true);
-    for (const id of ['n4plus-0370', 'n5-0777', 'course-0071', 'n6-0001', 'n5-0000', 'n5-1', 'n5-0001x', 'N5-0001', '', 'xx-0001']) {
+    for (const id of ['n4plus-0370', 'n5-0779', 'course-0071', 'n6-0001', 'n5-0000', 'n5-1', 'n5-0001x', 'N5-0001', '', 'xx-0001']) {
       expect(isCardId(id), id).toBe(false);
     }
   });

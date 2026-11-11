@@ -16,9 +16,26 @@ export interface MockSaved {
   answers: Record<string, (Answer | null)[]>;
   /** 每個題組作答時的題目內容（partSig）：網站更新改了題目，那個題組的作答就不用 */
   sigs: Record<string, string>;
+  /**
+   * 讀進來的原始資料（同一份模擬考時）。這個版本用不到的部分（比較新版的網站加的欄位、這個版本沒有或題目不一樣的題組）
+   * 存回去時原樣留著（見 storedMock）：舊版的網站開著時接著作答，才不會把新版網站的作答刪掉
+   */
+  raw?: Record<string, unknown>;
 }
 
 export const emptyMock = (test: MockTest): MockSaved => ({ id: test.id, started: 0, answers: {}, sigs: {} });
+
+/** 存進瀏覽器的內容：這個版本的作答，加上讀進來時這個版本用不到的部分 */
+export function storedMock(saved: MockSaved): Record<string, unknown> {
+  const { raw, ...own } = saved;
+  if (!raw) return own;
+  return {
+    ...raw,
+    ...own,
+    answers: { ...(isObj(raw.answers) ? raw.answers : {}), ...own.answers },
+    sigs: { ...(isObj(raw.sigs) ? raw.sigs : {}), ...own.sigs },
+  };
+}
 
 /**
  * 題組內容的指紋（題目、選項、答案、詞塊的順序）：題目改過、換了順序，作答就對不上了。
@@ -42,6 +59,7 @@ export function withPartAnswers(test: MockTest, saved: MockSaved, key: string, a
 export function parseMockSaved(test: MockTest, raw: unknown, now = Date.now()): MockSaved {
   const out = emptyMock(test);
   if (!isObj(raw) || raw.id !== test.id || !isObj(raw.answers)) return out;
+  out.raw = raw;
   const sigs = isObj(raw.sigs) ? raw.sigs : {};
   for (const s of test.sections) {
     for (const p of s.parts) {

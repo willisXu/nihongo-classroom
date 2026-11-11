@@ -1,17 +1,29 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { mock } from '../data/mock/n4';
+import { COURSE_LESSONS } from '../data/lessons/meta';
 import { DrillBlock, type Answer } from '../components/Drill';
 import { ReadingBlock } from '../components/Reading';
 import { Rich } from '../components/Rich';
+import { KnownKanji } from '../components/Ja';
+import { Switch } from '../components/Controls';
 import { usePageTitle } from '../lib/title';
 import { jumpToElement } from '../lib/jump';
-import { answeredCount, emptyMock, parseMockSaved, partKey, scoreMock, withPartAnswers, type MockSaved } from '../lib/mockSave';
+import { answeredCount, emptyMock, parseMockSaved, partKey, scoreMock, storedMock, withPartAnswers, type MockSaved } from '../lib/mockSave';
 import { MOCK_KEY } from '../state';
 import { readJSON, removeKey, writeJSON } from '../state/store';
 
 /** 這個正確率以上，代表這一科準備得不錯（只是參考：正式考試的分數是換算的） */
 const TARGET = 0.7;
+
+/**
+ * 課程教過的漢字（N5、N4 共 284 個）。考試模式（預設）只用這些字寫的詞不標讀音：
+ * 正式考試裡 N5、N4 的漢字多半不標讀音，讀解、文法題要自己認字；全部標讀音的話，正確率會比實際的程度高。
+ */
+const TAUGHT: ReadonlySet<string> = new Set(COURSE_LESSONS.flatMap((l) => [...l.kanji]));
+
+/** 「全部漢字標讀音」打開了沒有（true：全部標；沒存過就是考試模式），記在這個瀏覽器，下次照舊 */
+const FURI_KEY = 'nk.mockFurigana';
 
 // 每答一題，頁面就重算成績、重畫一次：題組和短文的 props 沒變就不跟著重畫（不然 51 題每次都全部重畫）
 const ExamDrill = memo(DrillBlock);
@@ -35,9 +47,23 @@ const md = (t: number) => {
  * 每一題答完馬上看對錯（只算第一次作答）；最下面照科目算正確率，全部做完才列出要複習的課。
  * 作答存在瀏覽器裡（nk.mock，見 lib/mockSave.ts）：重新整理、去看課文再回來、手機把分頁收掉，都可以接著做；
  * 按「全部重新做」才清掉。
+ * 整頁包在 KnownKanji 裡：題目、短文、說明裡的詞都知道是不是只用學過的漢字（考試模式的振假名）。
  */
 export default function Mock() {
+  return (
+    <KnownKanji value={TAUGHT}>
+      <MockPage />
+    </KnownKanji>
+  );
+}
+
+function MockPage() {
   usePageTitle('N4 模擬考');
+  const [allFuri, setAllFuriState] = useState(() => readJSON(FURI_KEY) === true);
+  const setAllFuri = (v: boolean) => {
+    setAllFuriState(v);
+    writeJSON(FURI_KEY, v);
+  };
   const [saved, setSaved] = useState<MockSaved>(() => parseMockSaved(mock, readJSON(MOCK_KEY)));
   /** 打開頁面時接著上次做了幾題（0：從頭開始） */
   const [resumed] = useState(() => answeredCount(saved));
@@ -48,7 +74,7 @@ export default function Mock() {
       fromOtherTab.current = false;
       return;
     }
-    if (saved.started) writeJSON(MOCK_KEY, saved);
+    if (saved.started) writeJSON(MOCK_KEY, storedMock(saved));
   }, [saved]);
   // 另一個分頁作答、按了「全部重新做」或在設定頁「全部清除」：這一頁跟著換成存著的作答（題目重新畫）
   useEffect(() => {
@@ -103,7 +129,8 @@ export default function Mock() {
   };
 
   return (
-    <div className="wrap mock">
+    // 考試模式（.furi-exam）：學過的漢字不標讀音（見 TAUGHT）。外層換 class 就好，題目不用重畫
+    <div className={`wrap mock${allFuri ? '' : ' furi-exam'}`}>
       <header className="ph">
         <p className="eyebrow">模擬考 · {total} 題 · 約 {minutes} 分鐘</p>
         <h1 ref={titleRef} tabIndex={-1}>
@@ -112,6 +139,11 @@ export default function Mock() {
         <p className="lede">
           <Rich text={mock.intro} />
         </p>
+        <div className="btn-row">
+          <Switch id="mock-furi" checked={allFuri} onChange={setAllFuri}>
+            全部漢字標讀音
+          </Switch>
+        </div>
         <p className="small">作答會存在這個瀏覽器裡：中途離開、重新整理，回來都可以接著做。分數只算每一題第一次的作答。</p>
         {resumed && round === 0 ? (
           <p className="tip">

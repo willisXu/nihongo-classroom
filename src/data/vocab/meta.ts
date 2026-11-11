@@ -5,7 +5,7 @@ import type { DeckId, DeckMeta } from '../types';
  * 新增單字時記得更新 count（測試會檢查）。
  */
 export const DECK_META: DeckMeta[] = [
-  { id: 'n5', title: 'JLPT N5 核心單字', description: '檢定 N5 範圍的常用詞，從招呼語、數字、時間到基本動詞和形容詞。', count: 776 },
+  { id: 'n5', title: 'JLPT N5 核心單字', description: '檢定 N5 範圍的常用詞，從招呼語、數字、時間到基本動詞和形容詞。', count: 778 },
   { id: 'n4', title: 'N4 課程單字', description: 'N4 課程（第 33–56 課）每一課的新單字，照課次排：JLPT N4 範圍的常用詞為主，加上課文情境用到的生活、職場用語。', count: 336 },
   { id: 'n4plus', title: 'JLPT N4 補充單字', description: 'JLPT N4 範圍裡、N5 和 N4 課程都沒有教到的常用詞（副詞、動詞、形容詞和各主題的名詞），照詞性和主題排，每張附例句。', count: 369 },
   { id: 'travel', title: '旅遊與日常', description: '點餐、購物、交通、住宿、問路，到日本自助旅行最常用到的詞和句子。', count: 226 },

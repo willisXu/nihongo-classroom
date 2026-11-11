@@ -354,15 +354,22 @@ function AnswerOptions({ options, ja, order, answer, picked, onPick }: { options
 const FEMALE = /女|リン|鈴木|山田/;
 const MALE = /男|田中|中村|高橋|マイク|森/;
 
-/** 對話裡的人用不同的音高念：男生低一點、女生高一點（「男の人」「女の人」和課程角色），其他的照出現順序輪流 */
+/** 音高的候選：男生低一點、女生高一點，其他人（店員、駅員…）照出現的順序輪流 */
+const PITCH = { male: [0.8, 1, 0.65], female: [1.15, 1.35, 1], other: [0.85, 1.15, 1, 1.35, 0.65] };
+
+/**
+ * 對話裡的人用不同的音高念（「男の人」「女の人」和課程角色照性別）。
+ * 同一題的兩個人一定聽得出不一樣：リン 和 鈴木 都是女生、田中 和 店員 原本幾乎一樣高，後說話的人換下一個候選。
+ */
 export function talkPitch(lines: { who: string }[]): number[] {
-  const order: string[] = [];
-  return lines.map(({ who }) => {
-    if (MALE.test(who)) return 0.8;
-    if (FEMALE.test(who)) return 1.15;
-    if (!order.includes(who)) order.push(who);
-    return order.indexOf(who) % 2 ? 1.15 : 0.85;
-  });
+  const given = new Map<string, number>();
+  for (const { who } of lines) {
+    if (given.has(who)) continue;
+    const choices = MALE.test(who) ? PITCH.male : FEMALE.test(who) ? PITCH.female : PITCH.other;
+    const used = [...given.values()];
+    given.set(who, choices.find((p) => used.every((u) => Math.abs(u - p) > 0.12)) ?? choices[0]);
+  }
+  return lines.map(({ who }) => given.get(who) ?? 1);
 }
 
 function TalkQ({ item, n, initial, onAnswer }: QProps<'talk'>) {

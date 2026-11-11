@@ -229,6 +229,15 @@ export function resample(points: readonly Pt[], n: number): Pt[] {
 }
 
 /**
+ * 已經有一筆在寫時，又有新的指標（pointerType）按下來：要不要改記新的（TraceCanvas 用）。
+ * 平板上用觸控筆寫字，手掌常常先碰到格子（算成手指）：正在寫的是手指、新來的是觸控筆，就丟掉手指那一筆、改記筆。
+ * 其他情況（第二根手指、筆寫的時候手掌碰到）照舊不理新的指標。
+ */
+export function penTakesOver(current: string, incoming: string): boolean {
+  return current === 'touch' && incoming === 'pen';
+}
+
+/**
  * 螢幕座標 → 字面座標（0–109）。rect 是 SVG 內容區（viewBox 對應的範圍）；
  * 依 SVG 預設的 xMidYMid meet 處理非正方形的情況。
  */
@@ -267,8 +276,16 @@ export const DIRECTION_SPAN = 14;
  * 只看起訖點距離的話反方向寫也算對。短筆畫（點）照舊不計較方向。
  */
 export const DIRECTION_LENGTH = 20;
-/** 重心位移的容許值（絕對值，109 座標單位） */
+/**
+ * 重心位移的容許值（109 座標單位）：和標準筆畫比之前，先扣掉這個人前面幾筆的整體偏移（最多也是這麼多，見 judgeStroke），
+ * 所以是「和這個人自己的字比」的容許值。
+ */
 export const POSITION_TOLERANCE = 12;
+/**
+ * 默寫模式的第一筆：格子裡只有十字線，還不知道這個人整個字寫大、寫偏多少（還沒有偏移可以扣），
+ * 位置的容許值放寬成這個倍數。
+ */
+export const FIRST_RECALL_LOOSEN = 1.5;
 
 const SHAPE_MIN = 5;
 const SHAPE_MAX = 11;
@@ -467,21 +484,13 @@ function isReversed(m: Match, r: RefInfo): boolean {
 }
 
 /**
- * 形狀、方向都像第 k 筆的這一筆，扣掉整體偏移 bias 之後其實落在後面哪一筆上（見 ORDER_NEAR）；沒有就是 undefined。
- * 點（濁音點、雨的四點）先寫哪一點都算，不檢查。
+ * 形狀、方向都像第 k 筆的這一筆，其實落在後面哪一筆上（見 ORDER_NEAR）；沒有就是 undefined。
+ * u、cu 是已經扣掉這個人整體偏移的點（見 judgeStroke）。點（濁音點、雨的四點）先寫哪一點都算，不檢查。
  */
-function laterStrokeHere(
-  u: readonly Pt[],
-  cu: Pt,
-  k: number,
-  ref: readonly (readonly Pt[])[],
-  scale: number,
-  bias: Pt,
-): number | undefined {
+function laterStrokeHere(u: readonly Pt[], cu: Pt, k: number, ref: readonly (readonly Pt[])[], scale: number): number | undefined {
   const exp = refInfo(ref[k], scale);
   if (exp.length < TINY_STROKE * scale) return undefined;
-  const x = cu.x - bias.x;
-  const y = cu.y - bias.y;
+  const { x, y } = cu;
   const offK = Math.hypot(x - exp.c.x, y - exp.c.y);
   let found: number | undefined;
   let nearest = ORDER_NEAR;
@@ -504,6 +513,17 @@ function overallFit(m: Match): number {
   return Math.max(m.fit, m.offset / POSITION_TOLERANCE);
 }
 
+/** 後面還沒寫的筆畫裡，整筆吻合（一般的容許值）而且比 expectedFit 更像、方向也對的一筆；沒有就是 undefined */
+function betterLaterStroke(u: readonly Pt[], cu: Pt, k: number, ref: readonly (readonly Pt[])[], scale: number, expectedFit: number): number | undefined {
+  for (let j = k + 1; j < ref.length; j++) {
+    const rj = refInfo(ref[j], scale);
+    const mj = matchStroke(u, cu, rj);
+    const fj = overallFit(mj);
+    if (fj <= 1 && fj < expectedFit && !isReversed(mj, rj)) return j;
+  }
+  return undefined;
+}
+
 type Candidate = { reason: StrokeFailReason; score: number; matchedIndex?: number };
 
 const REASON_RANK: Record<StrokeFailReason, number> = { order: 0, direction: 1, position: 2, shape: 3, tooShort: 4 };
@@ -512,8 +532,11 @@ const REASON_RANK: Record<StrokeFailReason, number> = { order: 0, direction: 1, 
  * 判定使用者寫的一筆是否就是第 expectedIndex 筆（從 0 起算）。
  * user 是字面座標的折線；ref 是 getStrokePoints() 的結果。
  *
- * 合格：重心位移 ≤ POSITION_TOLERANCE、形狀吻合，（需要方向的筆畫）不是反向寫的，
- * 而且扣掉這個人整體的偏移（bias）之後，不是落在後面相鄰的平行筆畫上（那是筆順錯）。
+ * 先扣掉這個人前面寫對的幾筆的整體偏移（bias，長度最多 POSITION_TOLERANCE）：位置、形狀、筆順都在這個人自己的座標裡比。
+ * 默寫時格子裡只有十字線，整個字寫大一點又偏一點很常見；只用絕對座標比的話，外側的筆畫會一直被說「位置再對準一點」
+ * （模擬 453 字、放大 1.15 倍又平移 (6,6)：一成的筆畫被判錯，扣掉以後是 0）。
+ * 合格：重心位移 ≤ POSITION_TOLERANCE（默寫的第一筆放寬，見 FIRST_RECALL_LOOSEN）、形狀吻合，（需要方向的筆畫）不是反向寫的，
+ * 而且不是落在後面相鄰的平行筆畫上（那是筆順錯）。
  * 不合格時從幾種解釋裡挑最吻合的一種：
  *   direction 反向的形狀吻合 · order 吻合後面還沒寫的某一筆 · position 形狀吻合但位置偏了；
  *   都不是就是 shape（明顯太短時改為 tooShort）。
@@ -524,19 +547,26 @@ export function judgeStroke(
   ref: readonly (readonly Pt[])[],
   /** 小字用 judgeScale(字) 的比例縮小門檻 */
   scale = 1,
-  /** 這個人前面寫對的幾筆的整體偏移（每一筆 shift 的平均）：判筆順時先扣掉。還沒寫對任何一筆時是 0 */
+  /** 這個人前面寫對的幾筆的整體偏移（每一筆 shift 的平均）：比之前先扣掉。還沒寫對任何一筆時是 0 */
   bias: Pt = { x: 0, y: 0 },
+  /** recall：默寫模式（格子裡沒有字可以對著寫）：第一筆的位置放寬 */
+  opts: { recall?: boolean } = {},
 ): StrokeJudgement {
   if (!Number.isInteger(expectedIndex) || expectedIndex < 0 || expectedIndex >= ref.length) {
     throw new RangeError(`expectedIndex ${expectedIndex} 超出範圍（共 ${ref.length} 筆）`);
   }
   if (user.length === 0) return { ok: false, reason: 'tooShort', distance: Infinity };
 
+  // 偏移太大的不全扣：整個字寫到格子外面那麼偏，還是要提醒
+  const bl = Math.hypot(bias.x, bias.y);
+  const b = bl > POSITION_TOLERANCE ? { x: (bias.x * POSITION_TOLERANCE) / bl, y: (bias.y * POSITION_TOLERANCE) / bl } : bias;
+  const pts = b.x || b.y ? user.map((p) => ({ x: p.x - b.x, y: p.y - b.y })) : user;
+
   const k = expectedIndex;
   const exp = refInfo(ref[k], scale);
-  const u = resample(user, JUDGE_POINTS);
+  const u = resample(pts, JUDGE_POINTS);
   const cu = centroid(u);
-  const userLen = polylineLength(user);
+  const userLen = polylineLength(pts);
   const m = matchStroke(u, cu, exp);
   const distance = m.dFwd;
 
@@ -546,12 +576,17 @@ export function judgeStroke(
   }
 
   const shapeOk = m.fit <= 1;
-  const posOk = m.offset <= POSITION_TOLERANCE;
+  const tolerance = opts.recall && k === 0 ? POSITION_TOLERANCE * FIRST_RECALL_LOOSEN : POSITION_TOLERANCE;
+  const posOk = m.offset <= tolerance;
   const reversed = isReversed(m, exp);
-  // 形狀、方向都對，但扣掉整體偏移之後落在後面相鄰的筆畫上：是先寫了那一筆（不要說成寫對或位置偏了）
-  const later = shapeOk && !reversed ? laterStrokeHere(u, cu, k, ref, scale, bias) : undefined;
+  // 形狀、方向都對，但落在後面相鄰的筆畫上：是先寫了那一筆（不要說成寫對或位置偏了）。偏移已經扣掉了
+  const later = shapeOk && !reversed ? laterStrokeHere(u, cu, k, ref, scale) : undefined;
   if (later !== undefined) return { ok: false, reason: 'order', matchedIndex: later, distance };
-  if (shapeOk && posOk && !reversed) return { ok: true, matchedIndex: k, distance, shift: { x: cu.x - exp.c.x, y: cu.y - exp.c.y } };
+  // 只因為默寫第一筆放寬才算對的：後面有一筆（照一般的容許值）形狀、位置都吻合而且更像，就是先寫了那一筆
+  const looser = m.offset > POSITION_TOLERANCE ? betterLaterStroke(u, cu, k, ref, scale, overallFit(m)) : undefined;
+  if (shapeOk && posOk && !reversed && looser === undefined) {
+    return { ok: true, matchedIndex: k, distance, shift: { x: cu.x + b.x - exp.c.x, y: cu.y + b.y - exp.c.y } };
+  }
 
   const candidates: Candidate[] = [];
   if (reversed) candidates.push({ reason: 'direction', score: m.fitRev });

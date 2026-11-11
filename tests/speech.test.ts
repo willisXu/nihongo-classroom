@@ -30,10 +30,12 @@ describe('挑語音', () => {
 });
 
 describe('單獨的假名', () => {
-  it('は、へ 改念片假名（不會被當成助詞念成 wa、e），其他照原樣', () => {
+  it('は、へ 改念片假名（不會被當成助詞念成 wa、e）；を、ヲ 念 お、オ（不會念成 wo）；其他照原樣', () => {
     expect(speechFor('は')).toBe('ハ');
     expect(speechFor('へ')).toBe('ヘ');
-    expect(speechFor('を')).toBe('を');
+    expect(speechFor('を')).toBe('お');
+    expect(speechFor('ヲ')).toBe('オ');
+    expect(speechFor('をください')).toBe('をください');
     expect(speechFor('はな')).toBe('はな');
     expect(speechFor('ほ')).toBe('ほ');
   });

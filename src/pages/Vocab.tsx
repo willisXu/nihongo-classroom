@@ -2,13 +2,14 @@ import { Link } from 'react-router-dom';
 import { DECK_META, learnedInOtherDeck, metaItemIds, unseenWords, wordLearned } from '../data/vocab/meta';
 import { NEW_PER_DAY_OPTIONS, lessonStore, settingsStore, srsStore, updateSettings } from '../state';
 import { useStore } from '../state/store';
-import { deckStats } from '../lib/srs';
+import { deckStats, dueToday } from '../lib/srs';
 import { studyDayKey } from '../lib/date';
 import { courseWords, kanaCourseDone, kanaLessonsDone, nextCourseLesson } from '../lib/progress';
 import { Meter } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { usePageTitle } from '../lib/title';
 import { useNow } from '../lib/useNow';
+import type { ReviewLinkState } from './Review';
 
 const DECK_NOTE: Record<string, string> = {
   n5: '先背這組：檢定和日常都用得到。',
@@ -30,6 +31,8 @@ export default function Vocab() {
   const freshToday = srs.days[studyDayKey(now)]?.fresh ?? 0;
   const newLeft = Math.min(unseenWords(srs.cards), Math.max(0, settings.newPerDay - freshToday));
   const all = deckStats(srs.cards, DECK_META.flatMap(metaItemIds), now);
+  // 到期的卡片比每天最多複習的多（很久沒開）：今天先複習上限內的，其餘的之後幾天陸續出現（「N 張到期」照舊是總數）
+  const plan = dueToday(all.due, all.dueReview, settings.reviewPerDay, srs.days[studyDayKey(now)]?.rev ?? 0);
   // 在上初級課程：新卡先出上到的那幾課的字（見 lib/vocab.ts 的 courseFirst）。
   // 上到 N4 時，N5 的課都完成了，先出的字包含 N5 和 N4 兩部分
   const courseNow = kanaCourseDone(lessons) ? nextCourseLesson(lessons) : undefined;
@@ -72,8 +75,18 @@ export default function Vocab() {
           <h2 id="h-today-vocab" className="sr-only">
             今天的單字
           </h2>
-          <Link className="btn btn-primary" to="/review/all">
-            {all.due > 0 ? `複習全部到期卡片（${all.due}）` : '開始今天的單字'} <Icon name="arrow-right" size={17} />
+          {/* 今天的複習到上限、也沒有新卡了：「再複習一些」一進複習頁就多排一批（見 pages/Review.tsx） */}
+          <Link className="btn btn-primary" to="/review/all" state={plan.held && !plan.todo && !newLeft ? ({ more: true } satisfies ReviewLinkState) : undefined}>
+            {plan.held
+              ? plan.todo
+                ? `今天先複習 ${plan.todo} 張`
+                : newLeft
+                  ? '學新卡'
+                  : '再複習一些'
+              : all.due > 0
+                ? `複習全部到期卡片（${all.due}）`
+                : '開始今天的單字'}{' '}
+            <Icon name="arrow-right" size={17} />
           </Link>
           <label className="newper" htmlFor="newPerDay">
             每天新卡
@@ -86,6 +99,12 @@ export default function Vocab() {
             </select>
           </label>
         </div>
+        {plan.held ? (
+          <p className="small">
+            {plan.todo ? `到期的卡片比每天最多複習的 ${settings.reviewPerDay} 張多：今天先複習 ${plan.todo} 張，` : `今天的複習到上限了（每天最多 ${settings.reviewPerDay} 張），`}
+            其餘 {plan.held} 張之後幾天會陸續出現。可以到<Link to="/settings">設定</Link>調整每天最多複習幾張。
+          </p>
+        ) : null}
         {courseNow ? (
           <p className="small">
             新卡會先出 {courseLevels} 課程上到的字{courseLeft ? `（還有 ${courseLeft} 個沒學）` : ''}。只練一課：

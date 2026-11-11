@@ -1,0 +1,90 @@
+/*
+ * 動詞變化練習（pages/Verbs.tsx）。題目卡沿用假名測驗的 .quiz、.q-top、.q-opts、.opt、.q-fb（app.css），
+ * 這裡只放這一頁才有的：辭書形的大字、比較長的選項、自己打字、規則說明、一輪的結果。顏色一律取自 tokens.css。
+ */
+.vb-pool { margin-top: -4px; }
+/* .quiz 是置中的 grid：欄寬不能被裡面的東西（輸入框原本的寬度）撐開，不然手機上整張卡片會比畫面寬 */
+.vb-card { grid-template-columns: minmax(0, 1fr); }
+
+/* 要練的形：學過的列出來，還沒教的收起來（選擇鈕好幾行時，「練習」對齊第一行） */
+.vb-forms-row { align-items: flex-start; }
+.vb-forms-row .set-l { padding-top: 5px; }
+.vb-forms { display: grid; gap: 8px; flex: 1 1 300px; min-width: 0; }
+.vb-later summary { cursor: pointer; font-size: 13.5px; color: var(--ink-2); width: fit-content; }
+.vb-later[open] summary { margin-bottom: 6px; }
+
+/* 題目：辭書形（標讀音）、中文意思、要變成什麼形 */
+.vb-prompt { display: grid; justify-items: center; gap: 2px; width: 100%; }
+/* --vb-k：辭書形的字的大小。左右留 0.6 字，答對的花丸畫在右上角只壓到最後一個字的角 */
+.vb-stage { --vb-k: clamp(34px, 9vw, 48px); position: relative; padding: 4px calc(var(--vb-k) * 0.6) 0; max-width: 100%; }
+.vb-word { font-weight: 600; font-size: var(--vb-k); line-height: 1.3; letter-spacing: 0.04em; text-align: center; overflow-wrap: anywhere; }
+.vb-word rt { font-size: 0.38em; font-weight: 600; letter-spacing: 0; color: var(--ink-2); }
+/* 花丸照字的大小畫（不跟著可能很長的整個詞變大）；只凸出 0.8 字，很長的詞在 320 寬也不會超出畫面 */
+.vb-stage .hanamaru { font-size: var(--vb-k); width: 1.8em; height: 1.8em; right: -0.8em; top: -0.75em; }
+.vb-zh { font-size: 14.5px; color: var(--ink-2); text-align: center; }
+.vb-ask { font-size: 16px; color: var(--ink-2); }
+.vb-ask b { font-size: 20px; font-weight: 700; color: var(--accent); margin-left: 2px; }
+.vb-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; min-height: 36px; font-size: 14px; }
+.vb-hint { color: var(--ink-2); }
+
+/* 選項：動詞的變化比假名長（いらっしゃいます），字比假名測驗的 .opt.ja 小；很長的在手機上一行一個 */
+.opt.vb-opt { font-size: clamp(18px, 5.4vw, 22px); line-height: 1.35; padding: 16px 12px 12px; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .vb-opts.is-long { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* 自己打字 */
+.vb-type { display: grid; gap: 6px; width: 100%; max-width: 440px; }
+.vb-type-l { font-size: 14px; color: var(--ink-2); }
+.vb-type-row { display: flex; gap: 8px; }
+.vb-type input[type='text'] { flex: 1 1 0; width: 100%; min-width: 0; font-family: var(--font-kana); font-weight: 600; font-size: 22px; padding: 6px 12px; }
+.vb-type input.is-right { border-color: var(--ok); background: var(--ok-soft); }
+.vb-type input.is-wrong { border-color: var(--mark); background: var(--mark-soft); text-decoration: line-through; text-decoration-color: var(--mark); }
+.vb-type-note.is-err { color: var(--mark); }
+
+/* 答完的說明 */
+.vb-fb { display: grid; gap: 6px; justify-items: center; width: 100%; max-width: 34em; text-align: center; }
+.vb-fb:empty { display: none; }
+.vb-verdict { font-size: 15.5px; }
+.vb-verdict .ok { color: var(--mark); font-family: var(--font-display); font-weight: 700; font-size: 18px; }
+.vb-verdict .ng { color: var(--mark); font-weight: 600; }
+.vb-ans { font-size: 15.5px; }
+.vb-ans-ja { font-weight: 600; font-size: 1.4em; }
+.vb-ans-ja rt, .vb-w-word rt, .vb-w-ans rt, .vb-rule rt, .vb-why rt, .vb-rules rt { font-size: 0.5em; color: var(--ink-2); font-weight: 400; letter-spacing: 0; }
+.vb-why { font-size: 15px; }
+/* 說明裡的日文都很短（行って、来られる）：不要在詞的中間換行 */
+.vb-why .ja, .vb-rule .ja, .vb-rules .ja { white-space: nowrap; }
+.vb-rule { font-size: 14.5px; background: var(--paper); border: 1px dashed var(--grid); border-radius: 8px; padding: 6px 12px; text-align: left; }
+.vb-next { justify-content: center; }
+
+/* 一輪的結果 */
+.vb-result { display: grid; gap: 14px; }
+.vb-score { display: grid; gap: 4px; }
+.vb-score h2:focus { outline: none; }
+.vb-score h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vb-wrong-h { font-size: 17px; }
+.vb-wrong { margin: 0; padding-left: 1.4em; display: grid; gap: 12px; }
+.vb-wrong li { display: grid; gap: 4px; }
+.vb-wrong li > p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.vb-w-q { font-size: 15px; }
+.vb-w-word { font-weight: 600; font-size: 22px; }
+.vb-wrong s { text-decoration-color: var(--mark); text-decoration-thickness: 2px; font-family: var(--font-kana); font-weight: 600; font-size: 18px; color: var(--ink-2); }
+.vb-w-right { display: inline-flex; align-items: baseline; gap: 2px 6px; }
+.vb-w-right .iconbtn { align-self: center; }
+.vb-w-ans { font-weight: 600; font-size: 20px; }
+.vb-wrong .vb-rule { display: block; }
+
+/* 規則速查（右欄；窄螢幕排在下面） */
+.vb-sheet { align-content: start; gap: 8px; }
+.vb-sheet h2 { margin-bottom: -2px; }
+.vb-rules { border: 1px solid var(--line); border-radius: var(--r); background: var(--sheet); }
+.vb-rules summary { cursor: pointer; padding: 8px 12px; font-weight: 600; font-size: 15px; }
+.vb-rules table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.vb-rules th { text-align: left; vertical-align: top; font-weight: 500; color: var(--ink-2); white-space: nowrap; padding: 6px 8px 6px 12px; border-top: 1px solid var(--line); }
+.vb-rules td { padding: 6px 12px 6px 4px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+
+/* Windows 高對比：答對、答錯的輸入框原本只靠底色 */
+@media (forced-colors: active) {
+  .vb-type input.is-right { outline: 3px solid Highlight; outline-offset: -4px; }
+  .vb-type input.is-wrong { outline: 2px dashed CanvasText; outline-offset: -4px; }
+}

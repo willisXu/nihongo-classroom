@@ -22,7 +22,8 @@ export const lesson: KanaLesson = {
             { text: 'きです', kind: 'hira' },
             { text: '。', kind: 'plain' },
           ],
-          say: '私はコーヒーが好きです。',
+          // 私 照漢字念，語音可能念成 わたくし（課文的 私 一律念 わたし，見 lib/ja.ts 的 SAY_READING_SINGLE）
+          say: 'わたしはコーヒーが好きです。',
           romaji: 'watashi wa kōhī ga suki desu',
           zh: '我喜歡咖啡。',
         },

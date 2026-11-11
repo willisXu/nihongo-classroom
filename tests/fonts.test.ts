@@ -19,11 +19,11 @@ describe('字型瘦身', () => {
     expect(ja.has('a')).toBe(true); // 英數字都收
     const { meaning } = collectChars([
       { file: 'src/pages/A.tsx', text: '<h1>車</h1>' },
-      { file: 'src/data/vocab/n5.ts', text: "{ zh: '車站' }" },
+      { file: 'src/data/vocab/n5.ts', text: "{ id: 'n5-0001', zh: '車站' }" },
     ]);
     expect([...meaning]).toEqual(['站']); // 單字解釋的字，標題字型已經有的不重複
     // 建置時傳進來的是相對於 src 的路徑
-    expect([...collectChars([{ file: 'data/vocab/travel.ts', text: "{ zh: '機場' }" }]).meaning]).toEqual(['機', '場']);
+    expect([...collectChars([{ file: 'data/vocab/travel.ts', text: "{ id: 'travel-0001', zh: '機場' }" }]).meaning]).toEqual(['機', '場']);
   });
 
   it('課文：單字、對照區塊的小標題收進假名字型，提醒框的印章收進標題字型', () => {

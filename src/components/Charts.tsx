@@ -68,6 +68,13 @@ function TipBox({ tip }: { tip: Tip | null }) {
   );
 }
 
+/**
+ * 數字加千分位（1,234）。共用一個格式化器：Number.prototype.toLocaleString('zh-TW') 每次呼叫都重建一個，
+ * 學習紀錄頁一年份的資料一次要格式化九百多個數字（模擬中階手機量到 33–60 ms → 1–4 ms）
+ */
+const NF = new Intl.NumberFormat('zh-TW');
+export const fmt = (n: number): string => NF.format(n);
+
 /** 「看數字」：每張圖的表格版本 */
 export function DataTable({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number)[][] }) {
   return (
@@ -91,7 +98,7 @@ export function DataTable({ caption, head, rows }: { caption: string; head: stri
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>
-                {r.map((c, j) => (j === 0 ? <th key={j} scope="row">{c}</th> : <td key={j}>{typeof c === 'number' ? c.toLocaleString('zh-TW') : c}</td>))}
+                {r.map((c, j) => (j === 0 ? <th key={j} scope="row">{c}</th> : <td key={j}>{typeof c === 'number' ? fmt(c) : c}</td>))}
               </tr>
             ))}
           </tbody>
@@ -102,11 +109,18 @@ export function DataTable({ caption, head, rows }: { caption: string; head: stri
 }
 
 const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+/** 10/12（圖表的軸標用短的） */
 export const md = (t: number) => {
   const d = new Date(t);
   return `${d.getMonth() + 1}/${d.getDate()}`;
 };
-export const mdw = (t: number) => `${md(t)}（${WEEK[new Date(t).getDay()]}）`;
+/** 10/12；不是 thisYear 那一年就加上年份（2025/10/12）：用滿一年以後，表格、提示、課程進度才分得出是哪一年 */
+export const ymd = (t: number, thisYear: number) => {
+  const y = new Date(t).getFullYear();
+  return y === thisYear ? md(t) : `${y}/${md(t)}`;
+};
+/** 10/12（一）；不是 thisYear 那一年就加上年份 */
+export const ymdw = (t: number, thisYear: number) => `${ymd(t, thisYear)}（${WEEK[new Date(t).getDay()]}）`;
 
 /* ---------------- 學習日曆 ---------------- */
 
@@ -115,7 +129,8 @@ const STEP = 15;
 const LEFT = 20;
 const TOP = 16;
 
-export function activityLines(day: CalendarDay): TipLine[] {
+/** thisYear：今天是哪一年（不是那一年的日期加上年份） */
+export function activityLines(day: CalendarDay, thisYear = new Date(day.date).getFullYear()): TipLine[] {
   const a = day.act;
   // 一種練習一行：手機上提示框才不會太寬
   const parts = [
@@ -126,7 +141,7 @@ export function activityLines(day: CalendarDay): TipLine[] {
     a.lesson ? `完成 ${a.lesson} 課` : '',
     a.tutor ? `AI 家教 ${a.tutor} 次` : '',
   ].filter(Boolean);
-  return [{ text: a.total ? `練習 ${a.total} 次` : '沒有學習', strong: true }, { text: mdw(day.date) }, ...parts.map((text) => ({ text }))];
+  return [{ text: a.total ? `練習 ${a.total} 次` : '沒有學習', strong: true }, { text: ymdw(day.date, thisYear) }, ...parts.map((text) => ({ text }))];
 }
 
 /**
@@ -153,10 +168,11 @@ export function Heatmap({ weeks, todayKey, label }: { weeks: CalendarDay[][]; to
   const height = TOP + 7 * STEP;
   const byKey = new Map(weeks.flat().map((d) => [d.key, d]));
   const months = monthLabels(weeks).map((m) => ({ x: LEFT + m.col * STEP, text: m.text }));
+  const thisYear = Number(todayKey.slice(0, 4));
   const onMove = (e: ReactPointerEvent<SVGSVGElement>) => {
     const key = (e.target as Element).getAttribute?.('data-k');
     const day = key ? byKey.get(key) : undefined;
-    if (day) show(e, activityLines(day));
+    if (day) show(e, activityLines(day, thisYear));
     else hide();
   };
   return (
@@ -219,8 +235,11 @@ function barPath(x: number, y: number, w: number, h: number): string {
 }
 
 export interface Column {
+  /** 軸標（短的日期） */
   label: string;
   value: number;
+  /** 提示裡的日期（不是今年的加上年份）；沒有就用 label */
+  tip?: string;
 }
 
 export function Columns({ data, unit, max, color, label }: { data: Column[]; unit: string; max: number; color: string; label: string }) {
@@ -242,7 +261,7 @@ export function Columns({ data, unit, max, color, label }: { data: Column[]; uni
         <line x1={L} x2={W} y1={T} y2={T} className="viz-grid" />
         <line x1={L} x2={W} y1={B} y2={B} className="viz-base" />
         <text x={L - 6} y={T + 4} className="viz-axis" textAnchor="end">
-          {max.toLocaleString('zh-TW')}
+          {fmt(max)}
         </text>
         <text x={L - 6} y={B + 4} className="viz-axis" textAnchor="end">
           0
@@ -252,7 +271,7 @@ export function Columns({ data, unit, max, color, label }: { data: Column[]; uni
           const h = Math.max(0, B - y(d.value));
           const onShow = (e: ReactPointerEvent) => {
             setHover(i);
-            show(e, [{ text: `${d.value.toLocaleString('zh-TW')} ${unit}`, strong: true }, { text: `${d.label} 那週` }]);
+            show(e, [{ text: `${fmt(d.value)} ${unit}`, strong: true }, { text: `${d.tip ?? d.label} 那週` }]);
           };
           return (
             <g key={d.label}>
@@ -264,7 +283,7 @@ export function Columns({ data, unit, max, color, label }: { data: Column[]; uni
         })}
         {/* 只標這一週的數字 */}
         <text x={L + last * band + band / 2} y={y(data[last].value) - 6} className="viz-label" textAnchor="middle">
-          {data[last].value.toLocaleString('zh-TW')}
+          {fmt(data[last].value)}
         </text>
         <text x={L + band / 2} y={H - 6} className="viz-axis" textAnchor="middle">
           {data[0].label}
@@ -297,6 +316,8 @@ export function LineChart({ series, max, unit, label, legend = true }: { series:
   const T = 12;
   const B = 132;
   const n = series[0]?.points.length ?? 0;
+  // 最後一點是今天：不是今年的日期，提示加上年份
+  const thisYear = n ? new Date(series[0].points[n - 1].date).getFullYear() : 0;
   const x = (i: number) => (n <= 1 ? (L + W - R) / 2 : L + (i / (n - 1)) * (W - L - R));
   const y = (v: number) => B - (v / max) * (B - T);
   // 中間那條格線只在剛好是整數時畫（上限 5 的一半是 2.5，標成「3」會對不上）
@@ -310,8 +331,8 @@ export function LineChart({ series, max, unit, label, legend = true }: { series:
     const idx = Math.min(n - 1, Math.max(0, i));
     setAt(idx);
     show(e, [
-      { text: mdw(series[0].points[idx].date) },
-      ...series.map((s) => ({ text: `${s.points[idx].value.toLocaleString('zh-TW')} ${unit} · ${s.name}`, color: s.color, strong: true })),
+      { text: ymdw(series[0].points[idx].date, thisYear) },
+      ...series.map((s) => ({ text: `${fmt(s.points[idx].value)} ${unit} · ${s.name}`, color: s.color, strong: true })),
     ]);
   };
   return (
@@ -331,7 +352,7 @@ export function LineChart({ series, max, unit, label, legend = true }: { series:
           <g key={t}>
             <line x1={L} x2={W - R + 6} y1={y(t)} y2={y(t)} className={t === 0 ? 'viz-base' : 'viz-grid'} />
             <text x={L - 6} y={y(t) + 4} className="viz-axis" textAnchor="end">
-              {Math.round(t).toLocaleString('zh-TW')}
+              {fmt(Math.round(t))}
             </text>
           </g>
         ))}
@@ -358,7 +379,7 @@ export function LineChart({ series, max, unit, label, legend = true }: { series:
               <circle cx={x(n - 1)} cy={y(p.value)} r={4} fill={s.color} className="viz-dot" />
               {crowded ? null : (
                 <text x={x(n - 1) + 9} y={y(p.value) + 4} className="viz-label">
-                  {p.value.toLocaleString('zh-TW')}
+                  {fmt(p.value)}
                 </text>
               )}
             </g>

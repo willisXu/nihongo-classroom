@@ -6,8 +6,10 @@
  *   PRECACHE  要預先下載的檔案，相對於網站根目錄
  *
  * - 安裝：把 PRECACHE 的檔案全部下載進這一版的快取（上一版就有的同一個檔直接沿用，不重複下載）。
+ *   之前更新失敗留下的、裝到一半的別版快取先刪掉。
  * - 開網站（導覽到首頁）：先向伺服器拿最新的 index.html；離線、伺服器出錯或等太久，改用快取裡的那一版。
  *   所以有網路時打開一定是最新版，沒網路時是上次下載好的那一版。
+ *   剛部署新版時，新版的主程式也要一起拿到才用新版（不然畫面會是白的）。
  * - 其他檔案：在清單裡的直接從快取拿；不在清單裡的照常走網路（AI 家教的 API、完整字型、授權全文…）。
  * - 新版裝好後立刻接手並刪掉舊版快取。還開著的舊分頁如果載不到舊檔，網站會自動重新整理（main.tsx）。
  */
@@ -18,6 +20,11 @@ const CACHE = CACHE_PREFIX + VERSION;
 const SCOPE = self.registration.scope;
 const INDEX = new URL('index.html', SCOPE).href;
 const URLS = new Set(PRECACHE.map((p) => new URL(p, SCOPE).href));
+/**
+ * 「還在安裝」的記號：開始安裝時放進這一版的快取，全部下載完才拿掉。
+ * 有記號的別版快取就是之前更新失敗留下的（正在用的那一版裝好時已經拿掉了）。網站上沒有這個檔
+ */
+const INSTALLING = new URL('__nk-installing__', SCOPE).href;
 /** 本機（啟動檔、開發伺服器）不設等待上限：伺服器沒開會立刻連不上，有開就一定等它回應 */
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostname);
 /** 網路很慢時（例如訊號差），最多等這麼久就先用快取開網站 */
@@ -25,6 +32,12 @@ const NAV_TIMEOUT_MS = 3000;
 
 /** assets/ 底下的檔名含內容雜湊：同名就是同一個檔，可以沿用 */
 const isHashed = (url) => new URL(url).pathname.includes('/assets/');
+
+/** index.html 一打開就要的程式和樣式（assets/ 底下的檔）的完整網址 */
+function assetsOf(html) {
+  const refs = html.matchAll(/(?:src|href)="(?:\.\/|\/)?(assets\/[^"?#]+)"/g);
+  return [...new Set([...refs].map((m) => new URL(m[1], SCOPE).href))];
+}
 
 /**
  * 內容看起來對不對：要的不是網頁（.js、.css、字型、圖示…），伺服器卻回了網頁，就不是要的檔。
@@ -48,8 +61,30 @@ async function download(url) {
   return res;
 }
 
+/**
+ * 之前更新失敗、裝到一半的別版快取刪掉：不然網路不穩時每失敗一次就多留一份（約 4.6 MB）。
+ * 現在用的那一版（裝好時拿掉了記號）和這一版（上次裝到一半的話接著裝）留著，所以最多只有這兩份。
+ * 還沒有記號的舊版網站裝好的快取沒有記號，也不會被刪；新版裝好啟用時照樣清掉
+ */
+async function dropUnfinished() {
+  for (const name of await caches.keys()) {
+    if (!name.startsWith(CACHE_PREFIX) || name === CACHE) continue;
+    if (await (await caches.open(name)).match(INSTALLING)) await caches.delete(name);
+  }
+}
+
 async function precache() {
   const cache = await caches.open(CACHE);
+  await cache.put(INSTALLING, new Response(VERSION));
+  try {
+    await downloadAll(cache);
+  } finally {
+    // 別版裝到一半的快取等這一次裝完（或失敗）才刪：裡面這一版也有的檔，上面已經拿來用了，不用重新下載
+    await dropUnfinished();
+  }
+}
+
+async function downloadAll(cache) {
   const queue = [...URLS];
   const worker = async () => {
     for (let url = queue.shift(); url; url = queue.shift()) {
@@ -71,13 +106,14 @@ async function precache() {
       await cache.put(url, res);
     }
   };
-  await Promise.all(Array.from({ length: 6 }, worker));
+  // 有一個檔下載失敗時，其他的照樣下載完再算失敗：存進快取的越多，下次接著裝要下載的越少
+  const failed = (await Promise.allSettled(Array.from({ length: 6 }, worker))).find((r) => r.status === 'rejected');
+  if (failed) throw failed.reason;
 
   // 部署到一半時，伺服器上的 index.html 可能已經是下一版：它要的檔不在這一版的清單裡，就不要裝
   const html = await (await cache.match(INDEX)).text();
-  for (const m of html.matchAll(/(?:src|href)="(?:\.\/|\/)?(assets\/[^"?#]+)"/g)) {
-    if (!URLS.has(new URL(m[1], SCOPE).href)) throw new Error('index.html 和這一版的檔案清單不一致');
-  }
+  if (assetsOf(html).some((url) => !URLS.has(url))) throw new Error('index.html 和這一版的檔案清單不一致');
+  await cache.delete(INSTALLING);
 }
 
 self.addEventListener('install', (event) => {
@@ -101,21 +137,42 @@ async function fromCache(url) {
   return cache.match(url);
 }
 
-/** 開網站：網路優先，失敗或太慢就用快取的 index.html */
+/**
+ * 伺服器上的 index.html 是新版（剛部署）時，它一打開就要的程式和樣式不在這一版的快取裡：
+ * 這些檔也下載好了才算拿到新版。不然首頁拿到了、主程式卻因為網路很慢或斷線拿不到，
+ * 畫面會一直是白的（快取裡明明有完整的上一版）。
+ * 下載好的檔留在瀏覽器的快取裡（GitHub Pages 給 10 分鐘），頁面接著要這些檔時直接用，不會再下載一次
+ */
+async function withAssets(res) {
+  if (!res.ok) return res;
+  const missing = assetsOf(await res.clone().text()).filter((url) => !URLS.has(url));
+  await Promise.all(
+    missing.map(async (url) => {
+      const r = await fetch(url);
+      if (!plausible(url, r)) throw new Error(`新版的檔案拿不到：${url}`);
+      await r.arrayBuffer();
+    }),
+  );
+  return res;
+}
+
+/** 開網站：網路優先，失敗或太慢（新版連同主程式 3 秒內拿不到）就用快取的 index.html */
 async function navigate(request) {
   // no-cache：一律向伺服器確認（沒變只回 304）。不然瀏覽器可能拿 10 分鐘內的舊 index.html，剛部署的新版要過一陣子才看得到
-  const network = fetch(request.url, { cache: 'no-cache', redirect: 'manual' });
+  const page = fetch(request.url, { cache: 'no-cache', redirect: 'manual' });
+  const network = page.then(withAssets);
   network.catch(() => undefined); // 已經改用快取時，網路後來失敗不用報錯
   let res;
   try {
     res = await (LOCAL ? network : Promise.race([network, wait(NAV_TIMEOUT_MS)]));
   } catch {
-    // 離線或連不上
+    // 離線、連不上，或新版的主程式拿不到
   }
   if (res && (res.ok || res.type === 'opaqueredirect')) return res;
   const cached = await fromCache(INDEX);
   if (cached) return cached;
-  return res ?? network;
+  // 快取裡沒有可以退回的版本（例如被瀏覽器清掉了）：照常用伺服器的
+  return res ?? page;
 }
 
 /** 清單裡的檔：從快取拿；快取裡的內容不對（以前存錯的）就丟掉，改從網路拿，拿到對的再存回去 */

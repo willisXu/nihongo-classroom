@@ -124,9 +124,13 @@ export function streak(activity: Activity, now: number): number {
   return n;
 }
 
-function hasActivity(activity: Activity, key: string): boolean {
+/**
+ * 這天有沒有學習：任何一種練習有次數就算，包含比較新版的網站記的、這個版本不認得的種類
+ * （連續天數、學習天數都照這個算；次數的合計只加認得的種類，見 stats.ts 的 dayActivity）
+ */
+export function hasActivity(activity: Activity, key: string): boolean {
   const d = activity[key];
-  return !!d && Object.values(d).some((v) => (v ?? 0) > 0);
+  return !!d && Object.values(d).some((v) => typeof v === 'number' && v > 0);
 }
 
 /**

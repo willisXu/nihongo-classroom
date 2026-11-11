@@ -251,6 +251,12 @@ export interface LessonSection {
   blocks: LessonBlock[];
 }
 
+/**
+ * 作業：一般是一段說明（Inline）。寫句子的作業可以附參考答案和自我檢查清單（answers 是日文，check 是中文說明）：
+ * 畫面上先收合起來，寫完再打開對照；沒有 API 金鑰、離線、連不到 AI 家教時也能自己檢查。
+ */
+export type HomeworkItem = Inline | { text: Inline; answers?: JaText[]; check?: Inline[] };
+
 interface LessonBase {
   id: number;
   /** 短標題，例如「た行・な行」「はじめまして」 */
@@ -261,7 +267,7 @@ interface LessonBase {
   summary: string;
   minutes: number;
   sections: LessonSection[];
-  homework: Inline[];
+  homework: HomeworkItem[];
   /** 下一課預告 */
   next?: Inline;
 }
@@ -319,6 +325,8 @@ export type Pos =
   | 'expression'
   | 'number'
   | 'pronoun'
+  /** 連體詞（この、どんな、大きな…）：只能放在名詞前面 */
+  | 'prenoun'
   | 'counter'
   | 'particle'
   | 'conjunction'

@@ -40,7 +40,9 @@ export interface GroupFile {
 export declare const FAMILIES: FontFamilyConfig[];
 export declare const BASE_GROUPS: Record<'split' | 'whole', [string, [number, number][]][]>;
 export declare function objectTops(text: string): string[];
+export declare function cardMeanings(file: string, text: string): string;
 export declare function collectChars(sources: { file: string; text: string }[]): { display: Set<string>; ja: Set<string>; meaning: Set<string> };
+export declare function cardBacks(files: GroupFile[], display: Set<string>): GroupFile[];
 export declare function fontSelectors(css: string, test: (declarations: string) => boolean): SelectorPart[][];
 export declare function hotText(src: string, selectors: SelectorPart[][]): string;
 export declare function displayHotChars(source: { file: string; text: string }, selectors: SelectorPart[][]): Set<string>;
@@ -59,5 +61,6 @@ export declare function groupChars(
   },
 ): { key: string; chars: string[] }[];
 export declare function toUnicodeRange(codePoints: number[]): string;
+export declare function planFonts(sources: { file: string; text: string }[], css: string): { fam: FontFamilyConfig; groups: { key: string; chars: string[] }[] }[];
 export declare function generateFonts(): Promise<string[]>;
 export declare function nkFonts(): Plugin;

@@ -13,6 +13,7 @@ const LessonPage = lazy(() => import('./pages/Lesson'));
 const Chart = lazy(() => import('./pages/Chart'));
 const Practice = lazy(() => import('./pages/Practice'));
 const Writing = lazy(() => import('./pages/Writing'));
+const Verbs = lazy(() => import('./pages/Verbs'));
 const Deck = lazy(() => import('./pages/Deck'));
 const Review = lazy(() => import('./pages/Review'));
 const Tutor = lazy(() => import('./pages/Tutor'));
@@ -67,6 +68,7 @@ export default function App() {
           <Route path="stats" element={<Stats />} />
           <Route path="practice" element={<Practice />} />
           <Route path="writing" element={<Writing />} />
+          <Route path="verbs" element={<Verbs />} />
           <Route path="vocab" element={<Vocab />} />
           <Route path="vocab/:deck" element={<Deck />} />
           <Route path="review/:deck" element={<Review />} />

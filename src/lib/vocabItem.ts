@@ -5,6 +5,7 @@
 import type { Pos, VocabItem } from '../data/types';
 import { conjugate } from './verbs';
 import { romaji, toHiragana } from './romaji';
+import { kanaSay, tildeSay } from './ja';
 
 export const POS_LABEL: Record<Pos, string> = {
   noun: '名詞',
@@ -15,6 +16,7 @@ export const POS_LABEL: Record<Pos, string> = {
   expression: '句子',
   number: '數字',
   pronoun: '代名詞',
+  prenoun: '連體詞',
   counter: '量詞',
   particle: '助詞',
   conjunction: '連接詞',
@@ -72,15 +74,18 @@ export function vocabSearchQuery(q: string): string {
  * 單字要念的文字：一律念假名。
  * 同一個漢字常有好幾種念法（四＝よん／し、一日＝いちにち／ついたち），
  * 單獨把漢字丟給語音引擎，念出來的不一定是這張卡要教的讀音。
- * 「〜にん」這類接尾詞的「〜」不念。
+ * 「〜にん」這類接尾詞的「〜」不念；句型卡中間的〜念「まるまる」、開頭的助詞 は、へ 念 わ、え（見 lib/ja.ts 的 tildeSay）。
  */
-export function speechText(item: Pick<VocabItem, 'kana' | 'say'>): string {
-  return item.say ?? item.kana.replace(/[〜～]/g, '').trim();
+export function speechText(item: Pick<VocabItem, 'kana' | 'kanji' | 'say'>): string {
+  return item.say ?? tildeSay(item.kana, item.kanji ?? item.kana);
 }
 
-/** 例句要念的文字：有指定念法（漢字容易念錯）就念那個 */
+/**
+ * 例句要念的文字：有指定念法（say）就念那個；沒有的話和課文用同一套規則，
+ * 從全假名的讀音（ex.kana）對出容易念錯的詞（明日、十分、表…）的讀音，改念讀音（見 lib/ja.ts 的 kanaSay）。
+ */
 export function exampleSpeech(ex: NonNullable<VocabItem['ex']>): string {
-  return ex.say ?? ex.ja;
+  return ex.say ?? kanaSay(ex.ja, ex.kana);
 }
 
 /** 依主題分組，保持原本順序 */

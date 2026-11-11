@@ -56,9 +56,9 @@ describe('發音', () => {
     // （）裡面的句號不切；最後只剩空白，併到前一句
     expect(speechChunks(`${a}（注意。）${a}。  `)).toEqual([`${a}（注意。）${a}。  `]);
     expect(speechChunks(`${a}。」${a}？」`)).toEqual([`${a}。」`, `${a}？」`]);
-    // 沒有句號的長句：不切
+    // 沒有句號的長句：照「、」切成不超過門檻的幾段（太長會被 Chrome 的線上語音切掉）
     const noEnd = 'あいうえお、'.repeat(20);
-    expect(speechChunks(noEnd)).toEqual([noEnd]);
+    expect(speechChunks(noEnd)).toEqual(['あいうえお、'.repeat(8), 'あいうえお、'.repeat(8), 'あいうえお、'.repeat(4)]);
     for (const t of [`${a}本当ですか！？${a}。`, `${a}すごい！！${a}。）`, `${a}「はい。そうです。」と言いました。${a}？」`]) {
       const parts = speechChunks(t);
       expect(parts.join('')).toBe(t);

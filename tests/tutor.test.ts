@@ -115,28 +115,26 @@ describe('程度規則', () => {
     const progress = { done: Object.fromEntries(LESSON_META.filter((l) => l.id <= 31).map((l) => [l.id, 1])), hw: {} };
     expect(suggestedLevel(progress)).toBe('n5');
     const grammar = learnedGrammar(progress, 'n5');
-    const sys = conversationSystem(karaoke, 'n5', '', false, grammar);
+    const sys = conversationSystem(karaoke, 'n5', '', grammar);
     expect(sys).toContain(PLAIN_FORM);
     expect(sys).toMatch(/use natural casual speech \(plain form\)/);
     expect(sys).not.toMatch(/has not learned plain forms yet/);
     // 還沒上到第 32 課：照樣用です／ます
     const before = learnedGrammar({ done: Object.fromEntries(LESSON_META.filter((l) => l.id <= 20).map((l) => [l.id, 1])), hw: {} }, 'n5');
-    expect(conversationSystem(karaoke, 'n5', '', false, before)).toMatch(/has not learned plain forms yet/);
+    expect(conversationSystem(karaoke, 'n5', '', before)).toMatch(/has not learned plain forms yet/);
     // 只用假名的程度不受學過的文法影響（那個程度要求很短的です／ます句子）
-    expect(conversationSystem(karaoke, 'kana', '', false, grammar)).toMatch(/has not learned plain forms yet/);
+    expect(conversationSystem(karaoke, 'kana', '', grammar)).toMatch(/has not learned plain forms yet/);
   });
 
-  it('還在學五十音：告訴 AI 學過哪些假名、畫面有羅馬拼音；學完了就照原本的說明', async () => {
+  it('還在學五十音：告訴 AI 學過哪些假名、畫面可能有羅馬拼音；學完了就照原本的說明', async () => {
     const { conversationSystem, correctionSystem, SCENARIOS } = await import('../src/data/tutor');
     const known = 'あいうえおかきくけこさしすせそ';
-    for (const sys of [conversationSystem(SCENARIOS[0], 'kana', known, true), correctionSystem('kana', known, true)]) {
+    for (const sys of [conversationSystem(SCENARIOS[0], 'kana', known), correctionSystem('kana', known)]) {
       expect(sys).toContain(`can read only these so far: ${known}`);
-      expect(sys).toMatch(/romaji under every Japanese line/);
+      // 拼音開關不改系統提示（會話中途切換時快取照樣用得到，見 tests/tutor-prompts.test.ts）
+      expect(sys).toMatch(/can show romaji under the Japanese lines/);
       expect(sys).toMatch(/ALL Japanese you produce/);
     }
-    // 關掉羅馬拼音時不說畫面上有拼音
-    expect(conversationSystem(SCENARIOS[0], 'kana', known, false)).not.toMatch(/romaji under every Japanese line/);
-    expect(conversationSystem(SCENARIOS[0], 'kana', known, false)).toContain(known);
     expect(conversationSystem(SCENARIOS[0], 'kana')).toMatch(/has just finished learning hiragana and katakana/);
     // N5 以上不受影響
     expect(conversationSystem(SCENARIOS[0], 'n5', known)).not.toContain(known);
@@ -145,13 +143,13 @@ describe('程度規則', () => {
   it('在上 N5／N4 課程：告訴 AI 學過哪些文法；沒上課時照原本的說明', async () => {
     const { conversationSystem, correctionSystem, SCENARIOS } = await import('../src/data/tutor');
     const grammar = ['〜は〜です', '〜ます／〜ません'];
-    for (const sys of [conversationSystem(SCENARIOS[0], 'n5', '', false, grammar), correctionSystem('n5', '', false, grammar)]) {
+    for (const sys of [conversationSystem(SCENARIOS[0], 'n5', '', grammar), correctionSystem('n5', '', grammar)]) {
       expect(sys).toContain('has learned these patterns so far: 〜は〜です, 〜ます／〜ません');
     }
     expect(conversationSystem(SCENARIOS[0], 'n5')).toMatch(/around JLPT N5/);
     // N4：N5 的文法都學過，另外列出學過的 N4 文法
     const n4 = ['可能形', '〜てあげます'];
-    for (const sys of [conversationSystem(SCENARIOS[0], 'n4', '', false, n4), correctionSystem('n4', '', false, n4)]) {
+    for (const sys of [conversationSystem(SCENARIOS[0], 'n4', '', n4), correctionSystem('n4', '', n4)]) {
       expect(sys).toContain('they have learned these N4 patterns so far: 可能形, 〜てあげます');
     }
     expect(conversationSystem(SCENARIOS[0], 'n4')).not.toContain('N4 patterns so far');

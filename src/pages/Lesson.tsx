@@ -1,6 +1,6 @@
 import { memo, use, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { loadLesson, preloadLesson } from '../data/lessons';
+import { lessonIdOf, loadLesson, preloadLesson } from '../data/lessons';
 import { LESSON_META, lessonMetaById, unitOf } from '../data/lessons/meta';
 import { rowById, originText } from '../data/kana';
 import type { KanaRow, Lesson, LessonBlock, LessonWord, Script } from '../data/types';
@@ -10,6 +10,7 @@ import { romaji } from '../lib/romaji';
 import { strokeCount } from '../data/strokeCounts';
 import { speak } from '../lib/speech';
 import { Rich } from '../components/Rich';
+import { Ja } from '../components/Ja';
 import { Masu, Stamp, Switch } from '../components/Controls';
 import { SpeakButton, usePlayFlash } from '../components/Speak';
 import { Icon } from '../components/Icon';
@@ -17,18 +18,19 @@ import { DialogBlock, ExamplesBlock, GrammarBlock, KanjiBlock, ReadingBlock, Voc
 import { DrillBlock } from '../components/Drill';
 import { readJSON, writeJSON } from '../state/store';
 import { usePageTitle } from '../lib/title';
-import { jumpToElement } from '../lib/jump';
+import { jumpToElement, sectionFromHash } from '../lib/jump';
 
 /** 課名裡有假名才標成日文（第 5～8 課的課名「濁音・半濁音」「片假名（一）」是中文也看得懂的漢字） */
 const hasKana = (t: string) => /[\u3041-\u3096\u30a1-\u30fa]/u.test(t);
 
 /**
  * 跳到課文的某一段，並把焦點放在段落標題（鍵盤和讀屏軟體才會從那裡接著讀）。
- * 直接跳、不平滑捲動：畫面外的段落還沒排版，平滑捲動會停在錯的地方（見 lib/jump.ts）
+ * 直接跳、不平滑捲動：畫面外的段落還沒排版，平滑捲動會停在錯的地方（見 lib/jump.ts）。
+ * settle：好了以後再對齊一次（使用者在那之前捲過就不做）；回傳停掉這次跳轉的函式
  */
-function goToSection(id: string) {
+function goToSection(id: string, settle?: PromiseLike<unknown>): (() => void) | undefined {
   const el = document.getElementById(id);
-  if (el) jumpToElement(el, el.querySelector<HTMLElement>('h2'));
+  return el ? jumpToElement(el, el.querySelector<HTMLElement>('h2'), settle) : undefined;
 }
 
 /** 振假名（漢字上面的讀音）顯示或隱藏：整個 N5 課程一起記住 */
@@ -37,7 +39,7 @@ const FURI_KEY = 'nk.furigana';
 export default function LessonPage() {
   const { id } = useParams();
   // 課文一課一個檔，打開才下載（下載時顯示版面的「載入中」）
-  const lesson = use(loadLesson(Number(id)));
+  const lesson = use(loadLesson(lessonIdOf(id)));
   return <LessonView key={lesson?.id ?? 'none'} lesson={lesson} />;
 }
 
@@ -59,17 +61,18 @@ function LessonView({ lesson }: { lesson: Lesson | undefined }) {
   // 網址帶段落（例如分享的連結 #/lessons/1#beats）就捲到那一段
   const hashRuns = useRef(0);
   useEffect(() => {
-    const target = decodeURIComponent(location.hash.slice(1));
+    const target = sectionFromHash(location.hash);
     const first = hashRuns.current++ === 0;
     if (!target) return;
-    // 等版面的「換頁回到頂端」做完再捲
-    let cancelled = false;
-    const t = window.setTimeout(() => goToSection(target), 0);
-    // 直接打開分享連結時，字型載入後版面會變長，載完再對齊一次
-    if (first) void document.fonts?.ready.then(() => !cancelled && goToSection(target));
+    // 等版面的「換頁回到頂端」做完再捲。直接打開分享連結時，字型載入後版面會變長：
+    // 載完再對齊一次，但在那之前已經自己往下捲的話不拉回來（見 lib/jump.ts）
+    let stop: (() => void) | undefined;
+    const t = window.setTimeout(() => {
+      stop = goToSection(target, first ? document.fonts?.ready : undefined);
+    }, 0);
     return () => {
-      cancelled = true;
       window.clearTimeout(t);
+      stop?.();
     };
   }, [location.hash]);
 
@@ -207,14 +210,42 @@ function LessonView({ lesson }: { lesson: Lesson | undefined }) {
         <ul className="hw">
           {lesson.homework.map((h, i) => {
             const key = `${lesson.id}:${i}`;
+            const item = typeof h === 'string' ? { text: h } : h;
             return (
               <li key={key}>
                 <label htmlFor={`hw-${key}`}>
                   <input id={`hw-${key}`} type="checkbox" checked={!!progress.hw[key]} onChange={(e) => setHomework(key, e.target.checked)} />
                   <span>
-                    <Rich text={h} />
+                    <Rich text={item.text} />
                   </span>
                 </label>
+                {/* 寫句子的作業：參考答案和自我檢查先收起來，寫完再打開對照（不用 AI 家教也能自己檢查） */}
+                {item.answers?.length || item.check?.length ? (
+                  <details className="hw-ref">
+                    <summary>{item.answers?.length ? '寫完再看：自我檢查和參考答案' : '寫完再看：自我檢查'}</summary>
+                    {item.check?.length ? (
+                      <ul className="hw-check">
+                        {item.check.map((c, j) => (
+                          <li key={j}>
+                            <Rich text={c} />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {item.answers?.length ? (
+                      <>
+                        <p className="hw-ref-h">參考答案（寫法不只一種，意思對、文法對就好）</p>
+                        <ul className="hw-answers">
+                          {item.answers.map((a, j) => (
+                            <li key={j}>
+                              <Ja text={a} />
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : null}
+                  </details>
+                ) : null}
               </li>
             );
           })}

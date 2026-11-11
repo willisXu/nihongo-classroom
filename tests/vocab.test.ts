@@ -4,7 +4,7 @@ import { DECK_LOADERS, loadDeck } from '../src/data/vocab/load';
 import { DECK_META } from '../src/data/vocab/meta';
 import type { Pos } from '../src/data/types';
 
-const POS: Pos[] = ['noun', 'verb', 'i-adj', 'na-adj', 'adverb', 'expression', 'number', 'pronoun', 'counter', 'particle', 'conjunction', 'interjection', 'prefix', 'suffix'];
+const POS: Pos[] = ['noun', 'verb', 'i-adj', 'na-adj', 'adverb', 'expression', 'number', 'pronoun', 'prenoun', 'counter', 'particle', 'conjunction', 'interjection', 'prefix', 'suffix'];
 const KANA_WORD = /^[ぁ-ゖァ-ヺー〜・、。？！]+$/;
 const KANA_SENTENCE = /^[ぁ-ゖァ-ヺー〜・、。？！「」―…　 ]+$/;
 const HAS_KANJI = /[一-鿿々〆]/;

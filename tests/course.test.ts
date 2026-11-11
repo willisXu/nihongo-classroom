@@ -12,6 +12,7 @@ import { getStrokePaths } from '../src/lib/strokes';
 import { toHiragana } from '../src/lib/romaji';
 import { KANJI, kanjiInfo } from '../src/data/kanji';
 import { conjugate } from '../src/lib/verbs';
+import { homeworkAnswers, homeworkInlines } from '../src/lib/homework';
 
 /**
  * 一段說明文字（Inline）裡的日文：[[…]]（| 前面）和 {{…}}。
@@ -26,7 +27,7 @@ function inlineJa(text: Inline): JaText[] {
 
 /** 一課所有的說明文字 */
 function inlinesOf(l: CourseLesson): Inline[] {
-  const out: Inline[] = [l.summary, ...l.goals, ...l.homework, ...(l.next ? [l.next] : []), ...(l.companion ?? [])];
+  const out: Inline[] = [l.summary, ...l.goals, ...l.homework.flatMap(homeworkInlines), ...(l.next ? [l.next] : []), ...(l.companion ?? [])];
   for (const s of l.sections) for (const b of s.blocks) out.push(...blockInlines(b));
   return out;
 }
@@ -61,6 +62,7 @@ function blockInlines(b: LessonBlock): Inline[] {
 function jaTextsOf(l: CourseLesson): { where: string; text: JaText }[] {
   const out: { where: string; text: JaText }[] = [];
   for (const t of inlinesOf(l)) for (const j of inlineJa(t)) out.push({ where: '說明文字', text: j });
+  l.homework.forEach((h, i) => homeworkAnswers(h).forEach((a) => out.push({ where: `作業 ${i + 1} 的參考答案`, text: a })));
   for (const s of l.sections) {
     for (const b of s.blocks) {
       const at = (what: string) => `「${s.title}」的${what}`;
@@ -91,7 +93,7 @@ function jaTextsOf(l: CourseLesson): { where: string; text: JaText }[] {
 }
 
 /** 網站裡的連結：有這一頁（App.tsx 的路由）、這一課、這個牌組、這個 AI 家教情境 */
-const PAGES = /^\/(?:lessons(?:\/\d+)?|chart|mistakes|stats|practice|writing|vocab(?:\/[\w-]+)?|review\/[\w-]+|tutor|roadmap|settings|mock)?$/;
+const PAGES = /^\/(?:lessons(?:\/\d+)?|chart|mistakes|stats|practice|verbs|writing|vocab(?:\/[\w-]+)?|review\/[\w-]+|tutor|roadmap|settings|mock)?$/;
 function linkProblem(href: string): string | null {
   if (!href.startsWith('/')) return null;
   const u = new URL(href, 'https://x.test');
@@ -268,7 +270,7 @@ describe('初級課程（N5、N4）', () => {
       });
 
       it('單字：N4 的新詞填詞性（之後做成單字卡），不做卡片的詞標 noCard', () => {
-        const POS = ['noun', 'verb', 'i-adj', 'na-adj', 'adverb', 'expression', 'number', 'pronoun', 'counter', 'particle', 'conjunction', 'interjection', 'prefix', 'suffix'];
+        const POS = ['noun', 'verb', 'i-adj', 'na-adj', 'adverb', 'expression', 'number', 'pronoun', 'prenoun', 'counter', 'particle', 'conjunction', 'interjection', 'prefix', 'suffix'];
         const bad: string[] = [];
         for (const b of blocksOf(lesson)) {
           if (b.type !== 'vocab') continue;

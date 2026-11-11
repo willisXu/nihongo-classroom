@@ -16,6 +16,7 @@ import {
   judgeScale,
   judgeStroke,
   pathLength,
+  penTakesOver,
   polylineLength,
   toGlyphSpace,
 } from '../lib/strokes';
@@ -51,7 +52,7 @@ const MIN_POINT_GAP = 0.3;
 const MID = GLYPH_SIZE / 2;
 
 type Insets = { left: number; top: number; right: number; bottom: number };
-type Drawing = { pointerId: number; points: Pt[]; insets: Insets };
+type Drawing = { pointerId: number; pointerType: string; points: Pt[]; insets: Insets };
 type Demo = { id: number; strokes: number[]; full: boolean; reduced: boolean };
 type FailLine = { id: number; points: string };
 type Message = { id: number; text: string; tone: 'mark' | 'ok' };
@@ -245,7 +246,7 @@ export function TraceCanvas({ char, mode, onComplete, onStroke, demoKey, resetKe
   const finishStroke = (points: Pt[]) => {
     const index = done;
     if (index >= total) return;
-    const j = judgeStroke(points, index, model, judgeScale(char), meanOf(shifts));
+    const j = judgeStroke(points, index, model, judgeScale(char), meanOf(shifts), { recall: mode === 'recall' });
     onStroke?.(j, index);
     const id = ++seqRef.current;
     if (j.ok) {
@@ -273,9 +274,13 @@ export function TraceCanvas({ char, mode, onComplete, onStroke, demoKey, resetKe
   };
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
-    if (!canDraw || drawingRef.current) return;
+    if (!canDraw) return;
+    const writing = drawingRef.current;
+    if (writing && !penTakesOver(writing.pointerType, e.pointerType)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
+    // 手掌先碰到格子：那一筆不算（不判對錯），改記觸控筆這一筆
+    if (writing) cancelDrawing();
     const svg = e.currentTarget;
     try {
       svg.setPointerCapture(e.pointerId);
@@ -285,6 +290,7 @@ export function TraceCanvas({ char, mode, onComplete, onStroke, demoKey, resetKe
     const insets = readInsets(svg);
     drawingRef.current = {
       pointerId: e.pointerId,
+      pointerType: e.pointerType,
       points: [toGlyphSpace(e.clientX, e.clientY, contentRect(svg, insets))],
       insets,
     };

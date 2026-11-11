@@ -181,9 +181,19 @@ function mockTarget(d: Extract<DrillItem, { kind: 'choice' }>): string {
   return jaPlain(raw);
 }
 
+/** 漢字區塊的例詞在哪幾課（念法、寫法題考的是漢字：N5 先學了詞、N4 才學漢字的，例如 兄弟） */
+function kanjiWordLessons(): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  for (const l of COURSE_LESSON_DATA) {
+    for (const s of l.sections) for (const b of s.blocks) if (b.type === 'kanji') for (const k of b.items) for (const w of k.words) out.set(jaPlain(w.ja), [...(out.get(jaPlain(w.ja)) ?? []), l.id]);
+  }
+  return out;
+}
+
 describe('N4 模擬考', () => {
-  it('文字・語彙：每一題標的課（lesson）是單字區塊教這個字的那一課', () => {
+  it('文字・語彙：每一題標的課（lesson）是單字區塊教這個字的那一課（念法、寫法題也可以標教這個詞的漢字的那一課）', () => {
     const where = cardLessons();
+    const kanjiAt = kanjiWordLessons();
     const bad: string[] = [];
     const vocab = mock.sections.find((s) => s.id === 'vocab')!;
     let checked = 0;
@@ -205,7 +215,8 @@ describe('N4 模擬考', () => {
         }
         checked++;
         const lesson = where.get(best.id);
-        if (d.lesson !== lesson) bad.push(`${p.title}「${target}」（${best.id}）：標第 ${d.lesson} 課，單字區塊在第 ${lesson} 課`);
+        const kanjiLesson = /念法|寫法/.test(p.title) && d.lesson !== undefined && (kanjiAt.get(target) ?? []).includes(d.lesson);
+        if (d.lesson !== lesson && !kanjiLesson) bad.push(`${p.title}「${target}」（${best.id}）：標第 ${d.lesson} 課，單字區塊在第 ${lesson} 課`);
       }
     }
     expect(bad).toEqual([]);

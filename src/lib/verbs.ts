@@ -1,7 +1,8 @@
 /**
  * 動詞變化：ます形、て形、た形、ない形（N5），可能形、被動、使役、意向形、命令形、ば形、禁止形（N4）。
  * 假名和漢字寫法都可以（語尾一定是假名）。
- * 單字卡的動詞存辭書形和分類（verbGroup：1 = 五段、2 = 一段、3 = する・くる），課文測試用這裡檢查變化有沒有寫錯。
+ * 單字卡的動詞存辭書形和分類（verbGroup：1 = 五段、2 = 一段、3 = する・くる），課文測試用這裡檢查變化有沒有寫錯，
+ * 動詞變化練習（lib/verbDrill.ts）用這裡出題、對答案。
  */
 export type VerbGroup = 1 | 2 | 3;
 export type VerbForm =
@@ -17,12 +18,21 @@ export type VerbForm =
   | 'ba'
   | 'prohibitive';
 
-const I_ROW: Record<string, string> = { う: 'い', く: 'き', ぐ: 'ぎ', す: 'し', つ: 'ち', ぬ: 'に', ぶ: 'び', む: 'み', る: 'り' };
-const A_ROW: Record<string, string> = { う: 'わ', く: 'か', ぐ: 'が', す: 'さ', つ: 'た', ぬ: 'な', ぶ: 'ば', む: 'ま', る: 'ら' };
-const E_ROW: Record<string, string> = { う: 'え', く: 'け', ぐ: 'げ', す: 'せ', つ: 'て', ぬ: 'ね', ぶ: 'べ', む: 'め', る: 'れ' };
-const O_ROW: Record<string, string> = { う: 'お', く: 'こ', ぐ: 'ご', す: 'そ', つ: 'と', ぬ: 'の', ぶ: 'ぼ', む: 'も', る: 'ろ' };
+/** 第一類的語尾（う段）→ い段、あ段、え段、お段。動詞變化練習（lib/verbDrill.ts）也用這幾張表組出常見的錯誤寫法 */
+export const I_ROW: Record<string, string> = { う: 'い', く: 'き', ぐ: 'ぎ', す: 'し', つ: 'ち', ぬ: 'に', ぶ: 'び', む: 'み', る: 'り' };
+export const A_ROW: Record<string, string> = { う: 'わ', く: 'か', ぐ: 'が', す: 'さ', つ: 'た', ぬ: 'な', ぶ: 'ば', む: 'ま', る: 'ら' };
+export const E_ROW: Record<string, string> = { う: 'え', く: 'け', ぐ: 'げ', す: 'せ', つ: 'て', ぬ: 'ね', ぶ: 'べ', む: 'め', る: 'れ' };
+export const O_ROW: Record<string, string> = { う: 'お', く: 'こ', ぐ: 'ご', す: 'そ', つ: 'と', ぬ: 'の', ぶ: 'ぼ', む: 'も', る: 'ろ' };
 /** 第一類的て形：語尾 → て（た形把て換成た、で換成だ） */
-const TE_END: Record<string, string> = { う: 'って', つ: 'って', る: 'って', む: 'んで', ぶ: 'んで', ぬ: 'んで', く: 'いて', ぐ: 'いで', す: 'して' };
+export const TE_END: Record<string, string> = { う: 'って', つ: 'って', る: 'って', む: 'んで', ぶ: 'んで', ぬ: 'んで', く: 'いて', ぐ: 'いで', す: 'して' };
+
+/** る 前面是い段或え段的音：第二類長這樣；第一類長這樣的就是「假二類」（帰る、入る、知る、走る、切る、要る…） */
+const LOOKS_ICHIDAN = /[いきしちにひみりぎじぢびぴえけせてねへめれげぜでべぺ]る$/;
+
+/** 第一類動詞看起來像第二類（假二類）。看念法（假名），不看漢字：入る 是 はいる */
+export function isFakeIchidan(kana: string, group: VerbGroup): boolean {
+  return group === 1 && LOOKS_ICHIDAN.test(kana);
+}
 
 /** 第二類：去掉る之後接的部分 */
 const ICHIDAN: Record<VerbForm, string> = {
@@ -78,6 +88,11 @@ function irregular(word: string, form: VerbForm): string | null {
   return null;
 }
 
+/** 敬語動詞（いらっしゃる、おっしゃる、なさる、くださる、ござる）：ます形是〜います、命令形是〜い */
+export function isHonorificVerb(word: string): boolean {
+  return /(?:いらっしゃる|おっしゃる|なさる|くださる|下さる|ござる)$/.test(word);
+}
+
 export function conjugate(word: string, group: VerbGroup, form: VerbForm): string {
   if (group === 3) {
     const r = irregular(word, form);
@@ -94,8 +109,7 @@ export function conjugate(word: string, group: VerbGroup, form: VerbForm): strin
   }
   if (!(end in I_ROW)) throw new Error(`第一類動詞的語尾不對：${word}`);
   const aru = word === 'ある';
-  // 敬語動詞（いらっしゃる、おっしゃる、なさる、くださる、ござる）：ます形是〜います、命令形是〜い
-  const honorific = /(?:いらっしゃる|おっしゃる|なさる|くださる|下さる|ござる)$/.test(word);
+  const honorific = isHonorificVerb(word);
   switch (form) {
     case 'masu':
       return base + (honorific ? 'い' : I_ROW[end]) + 'ます';

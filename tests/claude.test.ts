@@ -474,7 +474,9 @@ describe('testConnection (streaming)', () => {
     handler = (_req, res) => streamReply(res, { text: 'こんにちは！', input: 30, output: 8 });
     expect(await testConnection(KEY, 'claude-haiku-5-5')).toEqual({ greeting: 'こんにちは！', input: 30, output: 8 });
     expect(requests[0].body.stream).toBe(true);
-    expect(requests[0].body.output_config).toBeUndefined();
+    // 只要一句招呼：輸出上限小、effort 和真正的請求一樣是 low（不用 JSON 格式）
+    expect(requests[0].body.max_tokens).toBe(200);
+    expect(requests[0].body.output_config).toEqual({ effort: 'low' });
   });
 
   it('maps errors', async () => {

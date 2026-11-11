@@ -80,13 +80,16 @@ describe('學習紀錄', () => {
     expect(s.h[0].key).toBe(key(2));
   });
 
-  it('曲線一定畫到今天：很早以前的日期（手機時間錯了）不會讓曲線停在那之後十年', () => {
+  it('曲線一定畫到今天：很早以前的日期（手機時間錯了）不會讓曲線從那天畫起、也不會停在那之後十年', () => {
     const v = vocabLearnedSeries({ cards: {}, days: { '2000-01-01': day(4), [key(1)]: day(5) } }, NOW);
+    expect(v.map((p) => p.key)).toEqual([key(1), key(0)]); // 從真正的第一天畫起
     expect(v[v.length - 1]).toMatchObject({ key: key(0), value: 9 }); // 很早的 4 張也算進累計
-    expect(v.length).toBeLessThanOrEqual(3660);
-    const s = kanaMasterySeries({ '2000-01-01': { h: 7, k: 1 }, [key(0)]: { h: 9, k: 2 } }, NOW);
-    expect(s.h[0].value).toBe(7); // 從更早那一筆接著畫
+    const s = kanaMasterySeries({ '2000-01-01': { h: 7, k: 1 }, [key(2)]: { h: 9, k: 2 } }, NOW);
+    expect(s.h.map((p) => p.value)).toEqual([9, 9, 9]);
     expect(s.h[s.h.length - 1]).toMatchObject({ key: key(0), value: 9 });
+    // 只有很早的那一筆：從今天畫起，照那一筆的數字
+    expect(kanaMasterySeries({ '2000-01-01': { h: 7, k: 1 } }, NOW).h).toEqual([expect.objectContaining({ key: key(0), value: 7 })]);
+    expect(vocabLearnedSeries({ cards: {}, days: { '2000-01-01': day(4) } }, NOW)).toEqual([expect.objectContaining({ key: key(0), value: 4 })]);
   });
 
   it('紀錄全都在今天以後（手機時間調快過、跨時區）：曲線是空的，不會出錯', () => {

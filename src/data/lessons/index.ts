@@ -9,13 +9,21 @@ import { asPreload } from './preload';
  */
 const files = import.meta.glob<Lesson>('./lesson*.ts', { import: 'lesson' });
 
-const cache = new Map<number, Promise<Lesson | undefined>>();
+const cache = new Map<number | undefined, Promise<Lesson | undefined>>();
 
-/** 載入一課的課文；沒有這一課時得到 undefined。同一課只下載一次（React 的 use() 需要同一個 Promise） */
-export function loadLesson(id: number): Promise<Lesson | undefined> {
+/**
+ * 網址裡的課號（#/lessons/9 的 9）：只認得一般寫法的正整數，其他的（01、9.0、1e1、0x10、空白）當成沒有這一課。
+ * 不然同一課有很多種網址（1e1 是第 10 課、0x10 是第 16 課）
+ */
+export function lessonIdOf(param: string | undefined): number | undefined {
+  return param && /^[1-9]\d*$/.test(param) ? Number(param) : undefined;
+}
+
+/** 載入一課的課文；沒有這一課（或 id 是 undefined）時得到 undefined。同一課只下載一次（React 的 use() 需要同一個 Promise） */
+export function loadLesson(id: number | undefined): Promise<Lesson | undefined> {
   let p = cache.get(id);
   if (!p) {
-    const load = Number.isInteger(id) ? files[`./lesson${id}.ts`] : undefined;
+    const load = id !== undefined && Number.isInteger(id) ? files[`./lesson${id}.ts`] : undefined;
     p = load ? load() : Promise.resolve(undefined);
     cache.set(id, p);
     const known = p as Promise<Lesson | undefined> & { status?: string; value?: Lesson; reason?: unknown };

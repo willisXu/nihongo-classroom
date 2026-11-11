@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import {
-  NEW_PER_DAY_OPTIONS, settingsStore, updateSettings, usageStore, exportBackup, importBackup, peekBackup, preImportStore, undoImport,
-  resetAllProgress, lastExportStore, markExported, type BackupPreview, type BackupSummary, type ThemePref,
+  NEW_PER_DAY_OPTIONS, REVIEW_PER_DAY_OPTIONS, settingsStore, updateSettings, usageStore, exportBackup, importBackup, peekBackup, preImportStore,
+  undoImport, resetAllProgress, lastExportStore, markExported, type BackupPreview, type BackupSummary, type ThemePref,
 } from '../state';
-import { useStore } from '../state/store';
+import { storageReadable, useStore } from '../state/store';
 import { isRemoteVoice, refreshVoices, useSpeech, speak } from '../lib/speech';
 import { estimateCost, modelInfo } from '../lib/claude';
 import { daysBetween, formatDateTimeZh } from '../lib/date';
@@ -113,7 +113,14 @@ export default function Settings() {
     if (!pendingImport) return;
     try {
       const n = importBackup(pendingImport.text);
-      report({ tone: 'ok', text: `匯入完成，還原了 ${n} 類學習紀錄。匯入前的紀錄先留著，匯入錯了可以按下面的「復原」。` });
+      report({
+        tone: 'ok',
+        text: preImportStore.kept()
+          ? `匯入完成，還原了 ${n} 類學習紀錄。匯入前的紀錄先留著，匯入錯了可以按下面的「復原」。`
+          : !storageReadable()
+            ? `匯入完成，還原了 ${n} 類學習紀錄。不過這個瀏覽器封鎖了網站資料：匯入的紀錄只在這次開著網頁時有效，關掉或重新整理就不見了。`
+            : `匯入完成，還原了 ${n} 類學習紀錄。儲存空間不夠，匯入前的紀錄沒有存進瀏覽器：匯入錯了的話，要在關掉或重新整理這一頁之前按下面的「復原」。`,
+      });
     } catch (e) {
       report({ tone: 'mark', text: e instanceof Error ? e.message : '匯入失敗。' });
     } finally {
@@ -218,6 +225,22 @@ export default function Settings() {
             ))}
           </select>
         </div>
+        <div className="set-row">
+          <label className="set-l wide" htmlFor="set-reviewper">
+            每天最多複習
+          </label>
+          <select id="set-reviewper" value={settings.reviewPerDay} onChange={(e) => updateSettings({ reviewPerDay: Number(e.target.value) })}>
+            {/* 匯入的備份是別的數字（例如新版的網站多了選項）時也列出來，不會顯示成別的選項 */}
+            {(REVIEW_PER_DAY_OPTIONS.includes(settings.reviewPerDay) ? REVIEW_PER_DAY_OPTIONS : [...REVIEW_PER_DAY_OPTIONS, settings.reviewPerDay]).map((n) => (
+              <option key={n} value={n}>
+                {n ? `${n} 張` : '不限'}
+              </option>
+            ))}
+          </select>
+        </div>
+        <p className="small">
+          很久沒複習、到期的卡片很多時，每天先複習這麼多張（逾期最久的先），其餘的之後幾天陸續出現，今天的任務照這個算完成；想多做可以在複習頁按「再複習一些」。學習中的卡片和新卡不算在內。
+        </p>
         <Switch id="set-romaji" checked={settings.showRomaji} onChange={(v) => updateSettings({ showRomaji: v })}>
           顯示羅馬拼音（熟悉假名後建議關掉）
         </Switch>
@@ -376,6 +399,7 @@ export default function Settings() {
                 }}
               >
                 復原 {formatDateTimeZh(preImport.at)} 匯入前的紀錄
+                {preImportStore.kept() ? '' : '（關掉或重新整理這一頁就不能復原了）'}
               </button>
             )}
           </div>

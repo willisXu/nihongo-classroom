@@ -8,7 +8,7 @@ import {
   countMastered, courseLessonsDone, HIRA_KEYS, kanaCourseDone, kanaLessonsDone, KATA_KEYS, learnedKanji, nextCourseLesson, nextKanaLesson,
 } from './progress';
 import { weakKanaKeys } from './mistakes';
-import { deckStats } from './srs';
+import { deckStats, dueToday } from './srs';
 import { studyDayKey } from './date';
 
 /** 每天的假名測驗題數 */
@@ -44,10 +44,12 @@ export interface TodayInput {
   /** 手寫紀錄：課程學完或這一課沒有新漢字時，手寫任務寫還沒寫過的漢字 */
   writing: WritingStats;
   newPerDay: number;
+  /** 每天最多複習幾張到期的複習卡（設定的「每天最多複習」）；0 或沒給 = 不限 */
+  reviewPerDay?: number;
   now: number;
 }
 
-export function todayTasks({ activity, kana, lessons, srs, writing, newPerDay, now }: TodayInput): Task[] {
+export function todayTasks({ activity, kana, lessons, srs, writing, newPerDay, reviewPerDay = 0, now }: TodayInput): Task[] {
   const key = studyDayKey(now);
   const today = activity[key] ?? {};
   const next = nextKanaLesson(lessons);
@@ -55,10 +57,12 @@ export function todayTasks({ activity, kana, lessons, srs, writing, newPerDay, n
 
   // 單字卡：學完平假名、或已經開始背單字之後才列入
   let due = 0;
+  let dueReview = 0;
   let seen = 0;
   for (const d of DECK_META) {
     const s = deckStats(srs.cards, metaItemIds(d), now);
     due += s.due;
+    dueReview += s.dueReview;
     seen += s.seen;
   }
   // 同一個字在好幾個牌組只算一次（「全部牌組」也只會出一張）
@@ -67,16 +71,26 @@ export function todayTasks({ activity, kana, lessons, srs, writing, newPerDay, n
     const day = srs.days[key] ?? { reviews: 0, fresh: 0, rev: 0, forgot: 0 };
     const newLeft = Math.min(unseen, Math.max(0, newPerDay - day.fresh));
     const practiced = today.review ?? 0;
-    const done = due === 0 && newLeft === 0;
+    // 很久沒開、到期的卡片很多：今天複習到每天的上限就算做完（和複習頁這一輪排的一樣），其餘的之後幾天陸續出現
+    const plan = dueToday(due, dueReview, reviewPerDay, day.rev);
+    const done = plan.todo === 0 && newLeft === 0;
     const parts = [due ? `${due} 張到期` : '', newLeft ? `${newLeft} 張新卡` : ''].filter(Boolean);
     tasks.push({
       id: 'vocab',
       title: '單字卡',
       // 次數和學習紀錄頁一樣：單字卡複習加上錯題本的加強練習
-      detail: done ? (practiced ? `今天複習了 ${practiced} 次，都完成了` : '今天沒有要複習的卡片') : `還有 ${parts.join('、')}`,
+      detail: done
+        ? plan.held
+          ? `今天複習了 ${day.rev} 張到期的卡片，到了每天的上限；還有 ${plan.held} 張到期，之後幾天會陸續出現`
+          : practiced
+            ? `今天複習了 ${practiced} 次，都完成了`
+            : '今天沒有要複習的卡片'
+        : plan.held
+          ? `還有 ${due} 張到期，今天先複習 ${plan.todo} 張${newLeft ? `、學 ${newLeft} 張新卡` : ''}`
+          : `還有 ${parts.join('、')}`,
       done,
       to: '/review/all',
-      action: due ? '開始複習' : '學新卡',
+      action: plan.todo ? '開始複習' : '學新卡',
     });
   }
 
@@ -85,16 +99,18 @@ export function todayTasks({ activity, kana, lessons, srs, writing, newPerDay, n
   // 上初級課程以後不再每天測，只在有答錯、還沒練熟的假名時，練那幾個字
   const kanaN = today.kana ?? 0;
   if (courseLessonsDone(lessons) === 0) {
-    if (countMastered(kana, HIRA_KEYS) < HIRA_KEYS.length || countMastered(kana, KATA_KEYS) < KATA_KEYS.length) {
+    const allMastered = countMastered(kana, HIRA_KEYS) === HIRA_KEYS.length && countMastered(kana, KATA_KEYS) === KATA_KEYS.length;
+    // 今天答到一半，最後幾個字也熟悉了：任務留到今天結束，打勾（不然做到一半的任務直接消失，看不到花丸）
+    if (!allMastered || kanaN > 0) {
       tasks.push({
         id: 'kana',
         title: `假名測驗 ${KANA_GOAL} 題`,
-        detail: `今天答了 ${kanaN} 題`,
-        done: kanaN >= KANA_GOAL,
+        detail: allMastered ? `平假名、片假名都熟悉了，今天答了 ${kanaN} 題` : `今天答了 ${kanaN} 題`,
+        done: kanaN >= KANA_GOAL || allMastered,
         to: '/practice',
         action: '去練習',
         value: kanaN,
-        goal: KANA_GOAL,
+        goal: allMastered ? Math.min(kanaN, KANA_GOAL) : KANA_GOAL,
       });
     }
   } else {
@@ -137,8 +153,8 @@ export function todayTasks({ activity, kana, lessons, srs, writing, newPerDay, n
       : unwritten.length
         ? `/writing?chars=${encodeURIComponent(unwritten.join(''))}`
         : null;
+  const n = today.writing ?? 0;
   if (writeTo) {
-    const n = today.writing ?? 0;
     tasks.push({
       id: 'writing',
       title: `手寫 ${WRITING_GOAL} 個字`,
@@ -148,6 +164,19 @@ export function todayTasks({ activity, kana, lessons, srs, writing, newPerDay, n
       action: '去寫字',
       value: n,
       goal: WRITING_GOAL,
+    });
+  } else if (n > 0) {
+    // 今天寫完了最後幾個還沒寫過的漢字（清單變空了）：任務留到今天結束，打勾
+    const learned = learnedKanji(lessons);
+    tasks.push({
+      id: 'writing',
+      title: `手寫 ${WRITING_GOAL} 個字`,
+      detail: `學過的漢字都寫過了，今天寫了 ${n} 個字`,
+      done: true,
+      to: learned ? `/writing?chars=${encodeURIComponent(learned)}` : '/writing',
+      action: '去寫字',
+      value: n,
+      goal: Math.min(n, WRITING_GOAL),
     });
   }
   return tasks;

@@ -8,7 +8,8 @@
  *
  * 預先下載：index.html、全部的程式和樣式、裁切過的字型、圖示和 manifest（約 4.5 MB，傳輸時壓縮後約 2.3 MB）。
  * 不預先下載：完整的 Klee One（約 3.4 MB，只有 AI 家教頁用來補罕用字，而 AI 家教本來就要網路）、授權全文，
- * 和裁切字型裡的「其餘」組（display-rest-… 這些：收著備用、畫面上其實用內文字型的字，量過每一頁都不會下載）。
+ * 和裁切字型裡的「其餘」組（display-rest-… 這些：收著備用、畫面上其實用內文字型的字，量過每一頁、單字卡背面都不會用到；
+ * 單字卡背面的意思見 nk-fonts.mjs 的 cardBacks）。
  */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';

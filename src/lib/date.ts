@@ -2,6 +2,12 @@
 export const DAY_MS = 86_400_000;
 export const DAY_START_HOUR = 4;
 
+/**
+ * 這個網站 2026 年才開始有人用：比這更早的時間，一定是手機的時間錯了（例如沒電後被重設成 2000 年）。
+ * 單字卡不把這種時間算成「逾期很久」（見 srs.ts），也不把學習記在那天（見 state/index.ts 的 logActivity）。
+ */
+export const EARLIEST_TIME = new Date(2026, 0, 1).getTime();
+
 export function studyDayStart(ts: number): number {
   const d = new Date(ts);
   const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), DAY_START_HOUR, 0, 0, 0);

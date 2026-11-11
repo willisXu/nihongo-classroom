@@ -187,7 +187,10 @@ export async function testConnection(apiKey: string, model: string): Promise<{ g
   const net: NetLog = {};
   const stream = client(apiKey, 1, net).messages.stream({
     model,
-    max_tokens: 1024,
+    // 只要回一句招呼：上限給小一點（以前是 1,024，選 Opus 測一次最多會用到 1,024 個輸出 token）。
+    // effort 和真正的請求（callJSON）一樣送 low：少想一點，也順便確認這個模型收得下這個參數
+    max_tokens: 200,
+    output_config: { effort: 'low' },
     system: 'Reply with one short Japanese greeting only.',
     messages: [{ role: 'user', content: '請用一句日文跟我打招呼。' }],
   });

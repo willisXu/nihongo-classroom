@@ -4,7 +4,7 @@
  * - 複習卡依「熟悉係數 ease」拉長間隔；忘記時間隔減半並重新學習。
  * - 複習卡的到期時間對齊學習日的開始（凌晨 4 點）。
  */
-import { addDays, studyDayStart, DAY_MS } from './date';
+import { addDays, studyDayStart, DAY_MS, EARLIEST_TIME } from './date';
 
 export type Grade = 'again' | 'hard' | 'good' | 'easy';
 export const GRADES: Grade[] = ['again', 'hard', 'good', 'easy'];
@@ -31,6 +31,11 @@ export const EASY_IVL = 4;
 export const START_EASE = 2.5;
 export const MIN_EASE = 1.3;
 export const MAX_IVL = 3650;
+/**
+ * 逾期天數最多算一年：逾期很久才複習還記得，間隔會多加一些（照 Anki），但手機時間錯過時，
+ * 逾期天數可能是好幾年，一按「記得」就排到十年後
+ */
+export const MAX_LATE_DAYS = 365;
 
 export function newCard(now: number): CardState {
   return { due: now, ivl: 0, ease: START_EASE, reps: 0, lapses: 0, step: 0, last: 0 };
@@ -105,8 +110,8 @@ export function review(c: CardState, grade: Grade, now: number, seed?: string): 
     }
   }
 
-  // 已畢業的複習卡
-  const lateDays = Math.max(0, Math.round((today - studyDayStart(c.due)) / DAY_MS));
+  // 已畢業的複習卡。到期時間比這個網站開始有人用還早（手機時間錯過時排的）：不算逾期
+  const lateDays = c.due < EARLIEST_TIME ? 0 : Math.min(MAX_LATE_DAYS, Math.max(0, Math.round((today - studyDayStart(c.due)) / DAY_MS)));
   if (grade === 'again') {
     n.lapses = c.lapses + 1;
     n.ease = Math.max(MIN_EASE, c.ease - 0.2);
@@ -192,12 +197,14 @@ export interface Pending {
 }
 
 export interface Session {
-  /** 到期的複習卡和今天還能學的新卡，依序出現 */
+  /** 到期的複習卡（最多到今天的上限）和今天還能學的新卡，依序出現 */
   main: string[];
   /** 學習中、已到期或很快就到期的卡片 */
   learning: Pending[];
   /** 第一張要看的卡片；null 代表這一輪沒有卡片 */
   first: string | null;
+  /** 到期、但超過今天複習上限，這一輪沒有排進來的複習卡張數（之後幾天再複習） */
+  held: number;
 }
 
 /** 下一張：已到期的學習中卡片優先，其次是複習卡和新卡，最後才提早看快到期的學習中卡片 */
@@ -220,21 +227,34 @@ export function limitFresh(main: string[], cards: Record<string, CardState | und
   return out.length === main.length ? main : out;
 }
 
-/** 開一輪複習要看的卡片 */
-export function buildSession(cards: Record<string, CardState | undefined>, ids: string[], now: number, newLimit: number): Session {
+/**
+ * 開一輪複習要看的卡片。reviewLimit：這一輪最多排幾張到期的複習卡（每天的上限扣掉今天複習過的，見 lib/deckMeta.ts 的 reviewCardLimit）。
+ * 很久沒開、到期的卡片有幾百張時，只排今天的份量（照到期時間，逾期最久的先），新卡才不會排在幾百張複習卡後面；
+ * 學習中的卡片不受限（剛學、剛忘記的字要照步驟複習）。
+ */
+export function buildSession(
+  cards: Record<string, CardState | undefined>,
+  ids: string[],
+  now: number,
+  newLimit: number,
+  reviewLimit = Infinity,
+): Session {
   const q = buildQueue(cards, ids, now, newLimit);
   const learning: Pending[] = [];
   for (const id of ids) {
     const c = cards[id];
     if (c && c.reps > 0 && c.step >= 0 && c.due <= now + LEARN_AHEAD_MS) learning.push({ id, due: c.due });
   }
-  const main = [...q.review, ...q.fresh];
-  return { main, learning, first: pickNext(main, learning, now) };
+  const review = q.review.slice(0, Math.max(0, reviewLimit));
+  const main = [...review, ...q.fresh];
+  return { main, learning, first: pickNext(main, learning, now), held: q.review.length - review.length };
 }
 
 export function deckStats(cards: Record<string, CardState | undefined>, ids: string[], now: number) {
   let seen = 0;
   let due = 0;
+  /** 到期的複習卡（已經畢業的）；due 減掉它就是到期的學習中卡片 */
+  let dueReview = 0;
   let mature = 0;
   /** 學習中（含忘記後重新學習）的卡片，到期了沒都算 */
   let learning = 0;
@@ -242,9 +262,35 @@ export function deckStats(cards: Record<string, CardState | undefined>, ids: str
     const c = cards[id];
     if (!c || c.reps === 0) continue;
     seen++;
-    if (c.due <= now) due++;
+    if (c.due <= now) {
+      due++;
+      if (c.step < 0) dueReview++;
+    }
     if (c.step === -1 && c.ivl >= 21) mature++;
     if (c.step >= 0) learning++;
   }
-  return { total: ids.length, seen, due, mature, learning, unseen: ids.length - seen };
+  return { total: ids.length, seen, due, dueReview, mature, learning, unseen: ids.length - seen };
+}
+
+/**
+ * 今天要複習幾張到期的卡片：學習中的全部；複習卡最多到每天的上限（perDay，0 = 不限），扣掉今天已經複習的 revToday。
+ * due：到期的總數（首頁、牌組頁照舊顯示這個）；todo：今天要做的；held：超過上限、之後幾天再複習的。
+ * 和複習頁開一輪時排的一樣（buildSession 的 reviewLimit）。
+ */
+export function dueToday(due: number, dueReview: number, perDay: number, revToday: number): { due: number; todo: number; held: number } {
+  const left = perDay > 0 ? Math.max(0, perDay - revToday) : Infinity;
+  const review = Math.min(dueReview, left);
+  return { due, todo: due - dueReview + review, held: dueReview - review };
+}
+
+/**
+ * 「上次複習時間」在未來的卡片（手機時間調快過時複習的，時間調回來以後）：
+ * 學習中的改成現在到期（不然要等到那個未來的時間才會再出現，新卡也不算），
+ * 複習卡最晚在今天起算一個間隔後到期（逾期天數多算了，間隔排得太長）；上次複習時間改成現在。
+ * 只在使用者確認「現在的時間是對的」之後才用（見 state/index.ts 的 confirmClock）。
+ */
+export function pullBack(c: CardState, now: number): CardState {
+  if (c.last <= now) return c;
+  if (c.step >= 0) return { ...c, due: Math.min(c.due, now), last: now };
+  return { ...c, due: Math.min(c.due, addDays(studyDayStart(now), Math.max(1, c.ivl))), last: now };
 }
