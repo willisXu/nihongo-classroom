@@ -4,6 +4,7 @@
   "description": "零基礎日文自學：五十音課程、手寫描字、單字間隔複習與 AI 日文家教。",
   "lang": "zh-Hant-TW",
   "dir": "ltr",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
