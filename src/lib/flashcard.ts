@@ -42,7 +42,7 @@ export function focusLost(): boolean {
  * 評分後馬上換下一張，「顯示答案」出現在評分按鈕原本的位置：滑鼠或手指連點兩下評分按鈕，第二下會落在「顯示答案」上，
  * 下一張還沒回想就看到答案。所以換卡後的這段時間不理會「顯示答案」的點擊（和 AI 家教的「停止」一樣，見 pages/Tutor.tsx 的 useStopGuard）。
  */
-export const REVEAL_GUARD_MS = 400;
+export const REVEAL_GUARD_MS = 600; // 比系統「連按兩下」的時間（約 500 毫秒）長，和 AI 家教的 STOP_GUARD_MS 一樣
 
 /**
  * 這一下點「顯示答案」算不算數。gradedAt：上次評分（換卡）的時間，還沒評過是 null；detail：click 事件的 detail。

@@ -4,8 +4,8 @@ import { fakeStorage, type FakeStorage } from './fakeStorage';
 import { MAX_LATE_DAYS, MAX_IVL, buildSession, newCard, previewLabel, pullBack, review, type CardState } from '../src/lib/srs';
 import { DAY_MS, EARLIEST_TIME, addDays, studyDayKey, studyDayStart } from '../src/lib/date';
 import {
-  activityStore, clockState, clockStore, confirmClock, currentClockState, kanaDaysStore, lastExportStore, lessonStore, logActivity, missStore,
-  recordKana, resetAllProgress, setLessonDone, settingsStore, srsStore,
+  activityStore, clearVocabMiss, clockState, clockStore, confirmClock, currentClockState, kanaDaysStore, lastExportStore, lessonStore, logActivity,
+  missStore, recordKana, recordVocabMiss, resetAllProgress, setLessonDone, settingsStore, srsStore,
 } from '../src/state';
 import { kanaMasterySeries } from '../src/lib/stats';
 import { CLOCK_SLACK_MS } from '../src/state/clock';
@@ -127,6 +127,28 @@ describe('記錄時的時間', () => {
     expect(Object.values(missStore.get()).every((m) => m.t <= NOW && m.ok <= NOW)).toBe(true);
     expect(clockStore.get()).toBe(NOW);
     expect(JSON.parse(ls.getItem('nk.srs')!).cards['n5-0002'].due).toBe(NOW);
+  });
+
+  it('時鐘快的時候忘記的卡，時間調回來（還沒確認）就在錯題本按「記住了」：真的從錯題本拿掉，確認時間以後也不會回來', () => {
+    const ahead = NOW + 30 * DAY_MS;
+    const mistakes = () => vocabMistakes(missStore.get(), srsStore.get().cards).map((m) => m.id);
+    vi.setSystemTime(ahead);
+    srsStore.set({ cards: { 'n5-0005': reviewCard({ ivl: 1, lapses: 1, last: ahead }) }, days: {} });
+    recordVocabMiss('n5-0005');
+    logActivity('review');
+    vi.setSystemTime(NOW);
+    expect(currentClockState().kind).toBe('behind');
+    expect(mistakes()).toEqual(['n5-0005']);
+    // 忘記的時間記在未來：「記住了」的時間要排在它後面，不然畫面說「已經從錯題本拿掉」，單字卻還在
+    clearVocabMiss('n5-0005');
+    expect(mistakes()).toEqual([]);
+    confirmClock();
+    expect(mistakes()).toEqual([]);
+    expect(Object.values(missStore.get()).every((m) => m.t <= NOW && m.ok <= NOW)).toBe(true);
+    // 之後（時間正常）再忘記一次，照樣回到錯題本
+    vi.setSystemTime(NOW + 60_000);
+    recordVocabMiss('n5-0005');
+    expect(mistakes()).toEqual(['n5-0005']);
   });
 
   it('手機時間是 2026 年以前（一定錯了）：不知道是哪一天，練習先不記在學習日曆上', () => {

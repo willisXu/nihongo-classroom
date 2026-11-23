@@ -7,16 +7,20 @@ import { REVEAL_GUARD_MS, revealAllowed } from '../src/lib/flashcard';
 const GRADED = 12_345.6;
 
 describe('評分按鈕連點兩下', () => {
-  it('換卡後 400 毫秒內點「顯示答案」不理會（連點的第二下）', () => {
-    expect(REVEAL_GUARD_MS).toBe(400);
-    for (const ms of [0, 60, 250, 399]) expect(revealAllowed(GRADED, GRADED + ms), `${ms} 毫秒後`).toBe(false);
+  it('換卡後 600 毫秒內點「顯示答案」不理會（連點的第二下）', () => {
+    expect(REVEAL_GUARD_MS).toBe(600);
+    for (const ms of [0, 60, 250, 399, 599]) expect(revealAllowed(GRADED, GRADED + ms), `${ms} 毫秒後`).toBe(false);
     // 連點第二下的 click，detail 是 2
     expect(revealAllowed(GRADED, GRADED + 180, 2)).toBe(false);
   });
 
-  it('超過 400 毫秒之後照常理會（正常速度的操作不受影響）', () => {
-    for (const ms of [400, 401, 900, 60_000]) expect(revealAllowed(GRADED, GRADED + ms), `${ms} 毫秒後`).toBe(true);
-    expect(revealAllowed(GRADED, GRADED + 400, 2)).toBe(true);
+  it('連點比較慢的人也擋得住：系統「連按兩下」的時間約 500 毫秒，相隔 400–500 毫秒的第二下不理會', () => {
+    for (const ms of [400, 450, 500]) expect(revealAllowed(GRADED, GRADED + ms, 2), `${ms} 毫秒後`).toBe(false);
+  });
+
+  it('超過 600 毫秒之後照常理會（正常速度的操作不受影響）', () => {
+    for (const ms of [600, 601, 900, 60_000]) expect(revealAllowed(GRADED, GRADED + ms), `${ms} 毫秒後`).toBe(true);
+    expect(revealAllowed(GRADED, GRADED + 600, 2)).toBe(true);
   });
 
   it('還沒評過分（這一輪的第一張卡）時照常理會', () => {

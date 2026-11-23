@@ -367,7 +367,9 @@ export function recordVocabMiss(id: string) {
 export function clearVocabMiss(id: string) {
   missStore.set((m) => {
     const e = m[id] ?? { n: 0, t: 0, ok: 0 };
-    return { ...m, [id]: { ...e, ok: Date.now() } };
+    // 手機時間調快過的時候忘記的卡，t 記在未來：時間調回來以後按「記住了」也不能排在 t 之前（t 比 ok 晚才算錯題），
+    // 不然畫面說已經從錯題本拿掉，單字卻還在（確認時間以後 confirmClock 會把兩個時間都拉回現在）
+    return { ...m, [id]: { ...e, ok: Math.max(Date.now(), e.t) } };
   });
 }
 
