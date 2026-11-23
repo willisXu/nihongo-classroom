@@ -151,6 +151,24 @@ describe('記錄時的時間', () => {
     expect(mistakes()).toEqual(['n5-0005']);
   });
 
+  it('時鐘只快一點（不到會提醒的程度）時忘記的卡：校正後按「記住了」，還沒到那個時間就再忘記一次，照樣回到錯題本', () => {
+    const ahead = NOW + CLOCK_SLACK_MS / 2;
+    const mistakes = () => vocabMistakes(missStore.get(), srsStore.get().cards).map((m) => m.id);
+    vi.setSystemTime(ahead);
+    srsStore.set({ cards: { 'n5-0005': reviewCard({ ivl: 1, lapses: 1, last: ahead }) }, days: {} });
+    recordVocabMiss('n5-0005');
+    logActivity('review');
+    vi.setSystemTime(NOW);
+    expect(currentClockState().kind).toBe('ok');
+    clearVocabMiss('n5-0005');
+    expect(mistakes()).toEqual([]);
+    // 「記住了」的時間排在忘記的時間（未來）之後：再忘記時也要排在「記住了」之後，不然這次忘記不算數
+    vi.setSystemTime(NOW + 60_000);
+    recordVocabMiss('n5-0005');
+    expect(mistakes()).toEqual(['n5-0005']);
+    expect(missStore.get()['n5-0005'].n).toBe(2);
+  });
+
   it('手機時間是 2026 年以前（一定錯了）：不知道是哪一天，練習先不記在學習日曆上', () => {
     vi.setSystemTime(new Date(2000, 0, 1, 9));
     logActivity('kana');

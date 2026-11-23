@@ -359,7 +359,8 @@ export const missStore = createStore<VocabMisses>('nk.misses', () => ({}), (raw)
 export function recordVocabMiss(id: string) {
   missStore.set((m) => {
     const e = m[id] ?? { n: 0, t: 0, ok: 0 };
-    return { ...m, [id]: { ...e, n: e.n + 1, t: Date.now() } };
+    // 和 clearVocabMiss 對稱：手機時間快過的時候按的「記住了」記在未來，之後再忘記也要排在它後面，這次忘記才算數
+    return { ...m, [id]: { ...e, n: e.n + 1, t: Math.max(Date.now(), e.ok + 1) } };
   });
 }
 
