@@ -1,6 +1,7 @@
 /**
  * 單字卡（複習、錯題本的加強練習）共用的小工具。
  */
+import { useMemo, useRef } from 'react';
 
 /** 畫面上下被固定的東西佔掉的高度（scroll-padding：電腦版上方的分頁列、手機版下方的底部選單） */
 function scrollPadding(): { top: number; bottom: number } {
@@ -35,4 +36,37 @@ export function revealAnswer(answer: Element | null, actions: Element | null) {
 export function focusLost(): boolean {
   const el = document.activeElement;
   return !el || el === document.body || !el.isConnected || (el as HTMLButtonElement).disabled === true;
+}
+
+/**
+ * 評分後馬上換下一張，「顯示答案」出現在評分按鈕原本的位置：滑鼠或手指連點兩下評分按鈕，第二下會落在「顯示答案」上，
+ * 下一張還沒回想就看到答案。所以換卡後的這段時間不理會「顯示答案」的點擊（和 AI 家教的「停止」一樣，見 pages/Tutor.tsx 的 useStopGuard）。
+ */
+export const REVEAL_GUARD_MS = 400;
+
+/**
+ * 這一下點「顯示答案」算不算數。gradedAt：上次評分（換卡）的時間，還沒評過是 null；detail：click 事件的 detail。
+ * 鍵盤按出來的點擊（焦點在按鈕上按空白鍵、Enter，detail 是 0）不是連點的第二下，照常算數
+ */
+export function revealAllowed(gradedAt: number | null, now: number, detail = 1): boolean {
+  if (gradedAt === null || detail === 0) return true;
+  return now - gradedAt >= REVEAL_GUARD_MS;
+}
+
+/** 單字複習、錯題本的加強練習共用：評分時 arm()，點「顯示答案」時問 ready() */
+export function useRevealGuard() {
+  const gradedAt = useRef<number | null>(null);
+  return useMemo(
+    () => ({
+      /** 評分（換下一張）時呼叫 */
+      arm() {
+        gradedAt.current = performance.now();
+      },
+      /** 這一下點「顯示答案」算不算數（detail：click 事件的 detail） */
+      ready(detail: number) {
+        return revealAllowed(gradedAt.current, performance.now(), detail);
+      },
+    }),
+    [],
+  );
 }

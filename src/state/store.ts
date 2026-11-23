@@ -49,14 +49,34 @@ export const storageHealth = {
   },
 };
 
+/* ---------- 空間不夠時可以先放掉的資料（匯入前留的那一份，見 state/index.ts 的 preImportStore） ---------- */
+// 用註冊的：state/index.ts 依賴這個檔，這個檔不能反過來 import 它
+let freeSpace: (() => boolean) | undefined;
+
+/** 註冊「一般的寫入存不進去時先放掉什麼」：放掉了就回傳 true，剛才那一筆會再存一次 */
+export function onStorageFull(free: () => boolean): void {
+  freeSpace = free;
+}
+
 /** quiet：存不進去時先不跳出提醒，由呼叫的人自己處理（例如匯入備份失敗時整份換回去，見 state/index.ts） */
 function writeRaw(key: string, text: string, quiet: boolean): boolean {
   try {
     localStorage.setItem(key, text);
     return true;
   } catch {
+    // quiet 的寫入（匯入、復原）自己管匯入前留的那一份，這裡不動它
+    if (quiet) return false;
+    // 一般的寫入存不進去（多半是空間滿了）：先放掉可以犧牲的那一份，放掉了就再存一次
+    if (freeSpace?.()) {
+      try {
+        localStorage.setItem(key, text);
+        return true;
+      } catch {
+        /* 還是存不進去：照下面提醒 */
+      }
+    }
     // 頁面照常運作（資料仍在記憶體裡），但要提醒使用者重新整理後會不見
-    if (!quiet) markSaveFailed();
+    markSaveFailed();
     return false;
   }
 }

@@ -81,6 +81,29 @@ export function parseMockSaved(test: MockTest, raw: unknown, now = Date.now()): 
 
 export const answeredCount = (saved: MockSaved) => Object.values(saved.answers).reduce((n, a) => n + a.filter((x) => x !== null).length, 0);
 
+/**
+ * 記著這個分頁上次從瀏覽器讀到、寫進去的作答（和 state/store.ts 的 createStore 記 saved 一樣）。
+ * 按「上一頁」從瀏覽器的快取（bfcache）回到模擬考頁時，在快取裡的這段時間收不到 storage 事件：
+ * 瀏覽器裡的和記著的不一樣，就是另一個分頁改過（作答、全部重新做、全部清除），要重新讀；
+ * 不然接著作答會把另一個分頁的作答蓋掉、把清掉的寫回去。
+ * read：讀瀏覽器裡現在存的作答（模擬考頁傳 readJSON(MOCK_KEY)）
+ */
+export function trackStored(read: () => unknown) {
+  // 沒有存、讀不懂的都當成空的
+  const text = (raw: unknown): string => JSON.stringify(raw) ?? '';
+  let seen = '';
+  return {
+    /** 讀瀏覽器裡現在存的並記下來：打開頁面、重新讀的時候用回傳的內容；自己寫進去、清掉之後也要呼叫 */
+    note(): unknown {
+      const raw = read();
+      seen = text(raw);
+      return raw;
+    },
+    /** 瀏覽器裡的和上次記下的不一樣了（另一個分頁改過） */
+    changed: (): boolean => text(read()) !== seen,
+  };
+}
+
 export interface SectionScore {
   id: string;
   title: string;

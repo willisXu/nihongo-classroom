@@ -110,7 +110,11 @@ let api: ApiModule | undefined;
 async function loadApi(): Promise<ApiModule> {
   if (api) return api;
   try {
-    api = await import('./claude-api');
+    // 網站更新後舊分頁載不到新版的檔案時，main.tsx 會攔下 vite:preloadError（準備重新整理）：這個 import() 就不丟錯，而是得到 undefined。
+    // 沒拿到模組也算載入失敗，不然呼叫的人會拿到看不懂的 TypeError
+    const loaded: ApiModule | undefined = await import('./claude-api');
+    if (typeof loaded?.callJSON !== 'function') throw new Error('empty module');
+    api = loaded;
     return api;
   } catch {
     throw new TutorError('載入 AI 家教的程式失敗。請確認網路連線，重新整理頁面後再試一次。', 'network');

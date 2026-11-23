@@ -7,7 +7,7 @@ import { vocabMistakes, weakKanaKeys, writingMistakes } from '../lib/mistakes';
 import { speak } from '../lib/speech';
 import { romajiOf, speechText } from '../lib/vocab';
 import { usePageTitle } from '../lib/title';
-import { focusLost, revealAnswer } from '../lib/flashcard';
+import { focusLost, revealAnswer, useRevealGuard } from '../lib/flashcard';
 import { PracticeTabs } from '../components/PracticeTabs';
 import { SpeakIcon } from '../components/Speak';
 import { CardBack } from '../components/CardBack';
@@ -189,6 +189,8 @@ function VocabDrill({ ids, onClose }: { ids: string[]; onClose: () => void }) {
   const meaningRef = useRef<HTMLParagraphElement>(null);
   const showRef = useRef<HTMLButtonElement>(null);
   const doneRef = useRef<HTMLButtonElement>(null);
+  // 作答後連點的第二下會落在剛換上的「顯示答案」：換卡後的一小段時間不理會它的點擊（和單字複習一樣，見 lib/flashcard.ts）
+  const revealGuard = useRevealGuard();
 
   // 換卡（或同一張卡再出現）時翻回正面並念一次（和單字複習一樣看「自動發音」的設定）
   useEffect(() => {
@@ -214,6 +216,7 @@ function VocabDrill({ ids, onClose }: { ids: string[]; onClose: () => void }) {
   const answer = useCallback(
     (ok: boolean) => {
       if (!id || !flipped) return;
+      revealGuard.arm();
       logActivity('review');
       if (ok) clearVocabMiss(id);
       setQueue((q) => (ok ? q.slice(1) : [...q.slice(1), id]));
@@ -222,7 +225,7 @@ function VocabDrill({ ids, onClose }: { ids: string[]; onClose: () => void }) {
       setFlipped(false);
       setTurn((n) => n + 1);
     },
-    [id, flipped],
+    [id, flipped, revealGuard],
   );
 
   useEffect(() => {
@@ -286,7 +289,14 @@ function VocabDrill({ ids, onClose }: { ids: string[]; onClose: () => void }) {
       ) : null}
       <div className="flash-actions" ref={actionsRef}>
         {!flipped ? (
-          <button type="button" className="btn btn-primary btn-wide" ref={showRef} onClick={() => setFlipped(true)}>
+          <button
+            type="button"
+            className="btn btn-primary btn-wide"
+            ref={showRef}
+            onClick={(e) => {
+              if (revealGuard.ready(e.detail)) setFlipped(true);
+            }}
+          >
             顯示答案 <span className="kbd">空白鍵</span>
           </button>
         ) : (

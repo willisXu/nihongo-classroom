@@ -1,4 +1,4 @@
-import { createStore, isObj, num, bool, str, oneOf, plainKey, readJSON, removeKey, storageReadable, tryWriteJSON } from './store';
+import { createStore, isObj, num, bool, str, oneOf, onStorageFull, plainKey, readJSON, removeKey, storageReadable, tryWriteJSON } from './store';
 import { clockState, clockStore, noteClock } from './clock';
 import { SEION_CELLS } from '../data/kana';
 import { isCardId } from '../data/vocab/meta';
@@ -619,6 +619,19 @@ function setPreImport(next: PreImport | null) {
   emitPreImport();
 }
 
+// 這一份可以犧牲：留著它會佔住空間（最多 30 天），匯入後剛好放得下的話，之後的學習紀錄就存不進去。
+// 一般的寫入存不進去時（見 store.ts 的 writeRaw）先放掉存在瀏覽器裡的這一份，再存一次；
+// 記憶體裡的留著，這次開著網頁時照樣能復原（和匯入時就存不進去一樣，設定頁會說明）
+onStorageFull(() => {
+  if (!preImport || !preImportKept) return false;
+  removeKey(PRE_IMPORT_KEY);
+  // 換成新的物件：訂閱的畫面（設定頁）才會重畫，「復原」旁邊的說明跟著換
+  preImport = { ...preImport };
+  preImportKept = false;
+  emitPreImport();
+  return true;
+});
+
 if (typeof window !== 'undefined') {
   // 另一個分頁匯入了備份、按了復原或「全部清除」：這個分頁的「復原」跟著換（全部清除之後就不能再復原）
   const reread = () => {
@@ -748,4 +761,6 @@ export function resetAllProgress() {
   // 全部清除就是全部：匯入前留的那一份、模擬考做到一半的作答也不留
   setPreImport(null);
   removeKey(MOCK_KEY);
+  // 上次匯出的是清掉之前的紀錄：時間也清掉，新的紀錄從頭算「多久沒備份」（留著的話最多 14 天不會提醒備份）
+  lastExportStore.reset();
 }

@@ -9,7 +9,7 @@ import { KnownKanji } from '../components/Ja';
 import { Switch } from '../components/Controls';
 import { usePageTitle } from '../lib/title';
 import { jumpToElement } from '../lib/jump';
-import { answeredCount, emptyMock, parseMockSaved, partKey, scoreMock, storedMock, withPartAnswers, type MockSaved } from '../lib/mockSave';
+import { answeredCount, emptyMock, parseMockSaved, partKey, scoreMock, storedMock, trackStored, withPartAnswers, type MockSaved } from '../lib/mockSave';
 import { MOCK_KEY } from '../state';
 import { readJSON, removeKey, writeJSON } from '../state/store';
 
@@ -64,7 +64,9 @@ function MockPage() {
     setAllFuriState(v);
     writeJSON(FURI_KEY, v);
   };
-  const [saved, setSaved] = useState<MockSaved>(() => parseMockSaved(mock, readJSON(MOCK_KEY)));
+  // 記著這個分頁上次從瀏覽器讀到、寫進去的作答（從瀏覽器的快取回來時比對用，見下面的 pageshow）
+  const [stored] = useState(() => trackStored(() => readJSON(MOCK_KEY)));
+  const [saved, setSaved] = useState<MockSaved>(() => parseMockSaved(mock, stored.note()));
   /** 打開頁面時接著上次做了幾題（0：從頭開始） */
   const [resumed] = useState(() => answeredCount(saved));
   // 存檔：只存自己這個分頁改的（從別的分頁讀進來的不再寫回去，免得兩個分頁互相蓋掉）
@@ -74,20 +76,34 @@ function MockPage() {
       fromOtherTab.current = false;
       return;
     }
-    if (saved.started) writeJSON(MOCK_KEY, storedMock(saved));
-  }, [saved]);
+    if (saved.started) {
+      writeJSON(MOCK_KEY, storedMock(saved));
+      stored.note();
+    }
+  }, [saved, stored]);
   // 另一個分頁作答、按了「全部重新做」或在設定頁「全部清除」：這一頁跟著換成存著的作答（題目重新畫）
   useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== MOCK_KEY && e.key !== null) return;
+    const reread = () => {
       fromOtherTab.current = true;
-      setSaved(parseMockSaved(mock, readJSON(MOCK_KEY)));
+      setSaved(parseMockSaved(mock, stored.note()));
       setRound((r) => r + 1);
       setConfirming(false);
     };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === MOCK_KEY || e.key === null) reread();
+    };
+    // 按「上一頁」從瀏覽器的快取（bfcache）回來：在快取裡的這段時間收不到 storage 事件，另一個分頁改過的話也重新讀
+    // （和 state/store.ts 一樣）；不然接著作答會把另一個分頁的作答蓋掉、把清掉的寫回去
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted && stored.changed()) reread();
+    };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [stored]);
   // 每一個題組一個固定的 callback（DrillBlock 每答一題就回報；固定才不會讓 memo 的題組跟著重畫）
   const handlers = useMemo(() => {
     const h: Record<string, (a: (Answer | null)[]) => void> = {};
@@ -120,6 +136,7 @@ function MockPage() {
   }, [confirming]);
   const restart = () => {
     removeKey(MOCK_KEY);
+    stored.note();
     setSaved(emptyMock(mock));
     setRound((r) => r + 1);
     setConfirming(false);

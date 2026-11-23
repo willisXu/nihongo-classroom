@@ -19,7 +19,7 @@ import { TutorError, callJSON, estimateCost, preloadClaudeApi, toTutorError } fr
 import { kanaCourseDone, learnedGrammar, learnedKana, nextKanaLesson, suggestedLevel } from '../lib/progress';
 import { courseWordGroups, quizWordIds, scenarioList } from '../lib/tutorPicks';
 import { phraseRomaji } from '../lib/romaji';
-import { speak } from '../lib/speech';
+import { speak, stopSpeaking } from '../lib/speech';
 import { usePageTitle } from '../lib/title';
 import { focusLost } from '../lib/flashcard';
 import { useOnline } from '../lib/pwa';
@@ -660,7 +660,14 @@ function Conversation({
     // 只在第一次掛載時檢查
   }, []);
 
-  useEffect(() => () => abort.current?.abort(), []);
+  // 離開這一頁：取消進行中的請求，自動念到一半的回覆也停下來（不然到了別的頁面還在念）
+  useEffect(
+    () => () => {
+      abort.current?.abort();
+      stopSpeaking();
+    },
+    [],
+  );
 
   // 新訊息出現時，把輸入框捲到畫面下緣，最新的回覆和建議就在它上方（設定了減少動態效果就直接跳過去）
   useEffect(() => {
@@ -966,10 +973,16 @@ const VERDICT: Record<Correction['verdict'], { label: string; cls: string }> = {
   wrong: { label: '需要修改', cls: 'v-wrong' },
 };
 
-/** 離開頁面時取消進行中的請求 */
+/** 離開頁面時取消進行中的請求，自動念到一半的（批改結果）也停下來 */
 function useAbortOnUnmount() {
   const ref = useRef<AbortController | null>(null);
-  useEffect(() => () => ref.current?.abort(), []);
+  useEffect(
+    () => () => {
+      ref.current?.abort();
+      stopSpeaking();
+    },
+    [],
+  );
   return ref;
 }
 

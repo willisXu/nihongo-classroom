@@ -198,6 +198,19 @@ describe('備份', () => {
     expect(preImportStore.get()).toBeNull();
   });
 
+  it('全部清除也清掉上次匯出備份的時間：新的紀錄從頭算多久沒備份（不會最多 14 天都不提醒）', () => {
+    const removed: string[] = [];
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: (k: string) => void removed.push(k) });
+    try {
+      lastExportStore.set(Date.now());
+      resetAllProgress();
+      expect(lastExportStore.get()).toBe(0);
+      expect(removed).toContain('nk.lastExport');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('「自動發音」放在設定裡，跟著備份走', () => {
     updateSettings({ autoplay: false });
     const text = exportBackup();

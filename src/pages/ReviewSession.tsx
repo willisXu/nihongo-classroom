@@ -16,7 +16,7 @@ import { SpeakIcon } from '../components/Speak';
 import { CardBack } from '../components/CardBack';
 import { ReviewHead } from '../components/ReviewHead';
 import { Icon } from '../components/Icon';
-import { focusLost, revealAnswer } from '../lib/flashcard';
+import { focusLost, revealAnswer, useRevealGuard } from '../lib/flashcard';
 
 const GRADE_LABEL: Record<Grade, string> = { again: '忘記了', hard: '有點難', good: '記得', easy: '很簡單' };
 
@@ -105,6 +105,8 @@ export default function ReviewSession({
   const meaningRef = useRef<HTMLParagraphElement>(null);
   const showRef = useRef<HTMLButtonElement>(null);
   const doneRef = useRef<HTMLHeadingElement>(null);
+  // 評分後連點的第二下會落在剛換上的「顯示答案」：換卡後的一小段時間不理會它的點擊（見 lib/flashcard.ts）
+  const revealGuard = useRevealGuard();
 
   const item = currentId ? vocabById(currentId) : undefined;
   const card: CardState | undefined = currentId ? srs.cards[currentId] : undefined;
@@ -163,6 +165,7 @@ export default function ReviewSession({
   const grade = useCallback(
     (g: Grade) => {
       if (!currentId || !flipped) return;
+      revealGuard.arm();
       const t = Date.now();
       const cardsNow = srsStore.get().cards;
       const pending = learning.find((p) => p.id === currentId);
@@ -195,7 +198,7 @@ export default function ReviewSession({
       setCurrentId(pickNext(m, l, t));
       setTurn((n) => n + 1);
     },
-    [currentId, flipped, main, learning, session.base, deck],
+    [currentId, flipped, main, learning, session.base, deck, revealGuard],
   );
 
   useEffect(() => {
@@ -362,7 +365,14 @@ export default function ReviewSession({
           ) : null}
           <div className="flash-actions" ref={actionsRef}>
             {!flipped ? (
-              <button type="button" className="btn btn-primary btn-wide" ref={showRef} onClick={() => setFlipped(true)}>
+              <button
+                type="button"
+                className="btn btn-primary btn-wide"
+                ref={showRef}
+                onClick={(e) => {
+                  if (revealGuard.ready(e.detail)) setFlipped(true);
+                }}
+              >
                 顯示答案 <span className="kbd">空白鍵</span>
               </button>
             ) : (
