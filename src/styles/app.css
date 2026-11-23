@@ -1197,3 +1197,22 @@ select { min-width: 0; text-overflow: ellipsis; }
 .sys-ja { font-family: sans-serif; }
 /* 系統字型的粗體比原本的教科書體粗很多：課名用中等粗細，看起來和原本差不多；日文課名在詞和詞之間換行（不會剩一個「か」在下一行） */
 .lesson-title .sys-ja { font-weight: 500; word-break: auto-phrase; }
+
+/* 觸控螢幕（iPhone、iPad）：每個按鈕、連結至少 44pt 好按。
+   按鈕直接加高；看起來小的（慢速發音、文字連結）維持原樣，只把可以按的範圍往外加大。 */
+@media (pointer: coarse) {
+  .btn, .btn-sm, .segc button, .btn-danger, .rchip { min-height: 44px; }
+  .btn-danger, .rchip, .segc button { display: inline-flex; align-items: center; justify-content: center; }
+  .subnav-link { min-height: 44px; min-width: 44px; justify-content: center; }
+  .deck-mini a { min-height: 44px; }
+  /* Safari 畫的原生下拉選單不理會高度：改成自己畫的箭頭，高度才會生效 */
+  select {
+    min-height: 44px; -webkit-appearance: none; appearance: none; padding-right: 30px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23788a83' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 11px center;
+  }
+  .wchip, .weak .wchip { min-height: 44px; min-width: 44px; align-items: center; justify-content: center; }
+  details > summary { padding-block: 11px; }
+  .chip-btn, .more, .linkbtn, .today-line a { position: relative; }
+  .chip-btn::after, .more::after, .linkbtn::after, .today-line a::after { content: ''; position: absolute; inset: -10px -4px; }
+}
