@@ -9,6 +9,7 @@ import { estimateCost, modelInfo } from '../lib/claude';
 import { daysBetween, formatDateTimeZh } from '../lib/date';
 import { usePageTitle } from '../lib/title';
 import { googleCalendarUrl, reminderIcs } from '../lib/reminder';
+import { browserSaveEnv, downloadFile, saveOrShare } from '../lib/saveFile';
 import { ApiKeySetup } from '../components/ApiKeySetup';
 import { AppInstall } from '../components/AppInstall';
 import { Segmented, Switch } from '../components/Controls';
@@ -28,18 +29,6 @@ const SUMMARY_ROWS: [keyof BackupSummary, string][] = [
  */
 function focusSoon(ref: RefObject<HTMLElement | null>) {
   requestAnimationFrame(() => ref.current?.focus());
-}
-
-/** 讓瀏覽器下載一個檔案 */
-function saveFile(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export default function Settings() {
@@ -75,17 +64,24 @@ export default function Settings() {
   // 每天提醒：行事曆行程附上這個網站的網址（線上版或本機版都對）
   const reminder = { time: settings.remindAt, url: `${location.origin}${location.pathname}`, now: Date.now() };
   const downloadReminder = () => {
-    saveFile(new Blob([reminderIcs(reminder)], { type: 'text/calendar;charset=utf-8' }), 'nihongo-daily-reminder.ics');
+    downloadFile(new Blob([reminderIcs(reminder)], { type: 'text/calendar;charset=utf-8' }), 'nihongo-daily-reminder.ics');
   };
 
-  const download = () => {
+  // 匯出備份：iPhone、iPad 先用分享選單（主畫面的 App 用下載常常存不下來），其他裝置下載；見 lib/saveFile.ts。
+  // 檔案在按下的當下就做好、直接交出去：中間先 await 的話，瀏覽器會當成不是使用者按的，不讓打開分享選單。
+  const download = async () => {
     const d = new Date();
-    saveFile(
-      new Blob([exportBackup()], { type: 'application/json' }),
-      `nihongo-classroom-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`,
-    );
+    const name = `nihongo-classroom-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
+    const how = await saveOrShare(new File([exportBackup()], name, { type: 'application/json' }), browserSaveEnv());
+    if (how === 'cancelled') return; // 自己關掉分享選單：沒有存，也不算匯出過
     markExported();
-    setMsg({ tone: 'ok', text: '已下載備份檔。到另一台裝置打開這個網站，用「匯入備份」就能接著學。' });
+    setMsg({
+      tone: 'ok',
+      text:
+        how === 'shared'
+          ? '已把備份檔交給分享選單：選「儲存到檔案」存下來，或傳到另一台裝置。在那裡打開這個網站，用「匯入備份」就能接著學。'
+          : '已下載備份檔。到另一台裝置打開這個網站，用「匯入備份」就能接著學。',
+    });
   };
 
   /** 按鈕不見後焦點放到結果訊息，螢幕閱讀器也會念出來 */
@@ -308,7 +304,7 @@ export default function Settings() {
             : `上次匯出：${new Date(lastExport).toLocaleDateString('zh-TW')}（${exportAgo === 0 ? '今天' : `${exportAgo} 天前`}）`}
         </p>
         <div className="btn-row">
-          <button type="button" className="btn" onClick={download}>
+          <button type="button" className="btn" onClick={() => void download()}>
             匯出備份
           </button>
           <input

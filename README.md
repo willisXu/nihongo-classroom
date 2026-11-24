@@ -84,6 +84,8 @@ npm test           # 單元測試與內容檢查
 
 - 有網路時打開一定是最新版；沒有網路、伺服器出錯，或網路慢到 3 秒還沒回應時，改用上次下載好的版本。網站更新後，新版會在背景自動下載。
 - iPhone、iPad（還有 Mac Safari 的「加入 Dock」）安裝的 App，學習紀錄和 Safari 是**分開存的**：在 Safari 學過的話，先在 Safari「匯出備份」，再到 App 裡「匯入備份」。Android 和電腦的 Chrome、Edge 則是同一份紀錄。
+- 在 iPhone、iPad 上（Safari 和主畫面的 App 都一樣）按「匯出備份」會打開分享選單，選「儲存到檔案」存下來，或用 AirDrop、郵件傳到另一台裝置：主畫面的 App 用下載的方式常常存不下來，甚至停在預覽畫面回不去。不支援分享檔案或分享選單打不開時，改用一般的下載；關掉分享選單就不存。電腦和 Android 照樣是下載。
+- 安裝成 App 的身分（manifest 的 id）跟著網址：線上版是 `/nihongo-classroom/`，本機版是 `http://localhost:5288/`，兩個是不同的 App。
 - 離線功能只在建置好的網站（線上版、`npm start`）啟用；`npm run dev` 的開發模式不會註冊，也不會被離線版擋住。
 
 ## AI 日文家教

@@ -35,6 +35,9 @@ export default defineConfig({
         // 不拆的話，每一頁的程式檔都 import 主程式（檔名有內容雜湊），而主程式記著所有程式檔的檔名：
         // 改一課的資料，主程式改名 → 七十幾個 import 它的檔跟著改名，離線版更新要重下載約 1 MB。
         // 拆開以後，改一課只會換掉 1～3 個檔。
+        // 樣式（.css）不放進 shared，留在主程式那一份：shared 的檔名會跟著它的樣式變，樣式放在 shared 的話，
+        // 改一行 app.css，shared 改名 → 九十幾個 import 它的程式檔跟著改名，離線版更新要重下載約 1 MB；
+        // 留在主程式只會換掉樣式、主程式和 index.html 幾個檔（約 40 kB）。
         codeSplitting: {
           groups: [
             { name: 'vendor', test: /node_modules[\\/]/, tags: ['$initial'], priority: 2 },
@@ -42,7 +45,8 @@ export default defineConfig({
               name: 'shared',
               priority: 1,
               tags: ['$initial'],
-              test: (id: string) => /[\\/]src[\\/]/.test(id) && !/[\\/]src[\\/](main\.tsx|App\.tsx|pages[\\/])/.test(id),
+              test: (id: string) =>
+                /[\\/]src[\\/]/.test(id) && !/\.css$/.test(id) && !/[\\/]src[\\/](main\.tsx|App\.tsx|pages[\\/])/.test(id),
             },
           ],
         },

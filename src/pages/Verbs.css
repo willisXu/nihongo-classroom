@@ -79,6 +79,10 @@
 .vb-sheet h2 { margin-bottom: -2px; }
 .vb-rules { border: 1px solid var(--line); border-radius: var(--r); background: var(--sheet); }
 .vb-rules summary { cursor: pointer; padding: 8px 12px; font-weight: 600; font-size: 15px; }
+/* 觸控螢幕：規則表的標題列至少 44pt 高（app.css 的 details > summary 被上一行的 padding 蓋過，這裡補上） */
+@media (pointer: coarse) {
+  .vb-rules summary { padding-block: 11px; }
+}
 .vb-rules table { border-collapse: collapse; width: 100%; font-size: 14px; }
 .vb-rules th { text-align: left; vertical-align: top; font-weight: 500; color: var(--ink-2); white-space: nowrap; padding: 6px 8px 6px 12px; border-top: 1px solid var(--line); }
 .vb-rules td { padding: 6px 12px 6px 4px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }

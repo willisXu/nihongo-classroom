@@ -31,6 +31,23 @@ describe('安裝成 App', () => {
     for (const s of manifest.shortcuts) expect(s.url).toMatch(/^\.\/#\/[a-z]/);
   });
 
+  /**
+   * 瀏覽器用 manifest 的 id 分辨「這是哪一個 App」。規格：相對的 id 從網址的根目錄算起（不是 manifest 所在的資料夾），
+   * 沒寫 id 就用 start_url。寫成 "./" 的話，GitHub Pages 上會變成整個 willisxu.github.io，和同網域的其他 App
+   * （例如 /kaikou-practice/）撞在一起；寫死 /nihongo-classroom/ 則會讓本機版（localhost:5288）已經裝好的 App 換了身分。
+   */
+  it('App 的 id：GitHub Pages 上是 /nihongo-classroom/（不和同網域的其他 App 一樣），本機版維持 localhost:5288 的網址', () => {
+    const appId = (manifestUrl: string) => {
+      const start = new URL(manifest.start_url, manifestUrl);
+      if (typeof manifest.id !== 'string' || manifest.id === '') return start.href;
+      const id = new URL(manifest.id, start.origin);
+      id.hash = '';
+      return id.origin === start.origin ? id.href : start.href;
+    };
+    expect(appId('https://willisxu.github.io/nihongo-classroom/manifest.webmanifest')).toBe('https://willisxu.github.io/nihongo-classroom/');
+    expect(appId('http://localhost:5288/manifest.webmanifest')).toBe('http://localhost:5288/');
+  });
+
   it('index.html 連到 manifest 和 iPhone 主畫面圖示', () => {
     expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
     const apple = /<link rel="apple-touch-icon" href="\/([^"]+)"/.exec(html)?.[1];
