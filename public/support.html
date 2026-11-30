@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="theme-color" content="#f5f8f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1a2e28" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="日文自學教室（網頁版與 iPhone、iPad App「日文教室」）的使用說明、常見問題與問題回報。" />
+    <title>支援與問題回報｜日文自學教室</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <style>
+      /* 和網站同一組顏色（src/styles/tokens.css）：淺色是筆記紙，深色是黑板。不連外部資源，App 裡離線也打得開 */
+      :root {
+        color-scheme: light dark;
+        --paper: #f5f8f3;
+        --sheet: #ffffff;
+        --ink: #1c2440;
+        --ink-2: #4a5470;
+        --line: #dae5dd;
+        --accent: #2c4f94;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #1a2e28;
+          --sheet: #213932;
+          --ink: #eaf0eb;
+          --ink-2: #bdcec4;
+          --line: #2c4740;
+          --accent: #f0d06a;
+        }
+      }
+      * { box-sizing: border-box; }
+      html { background: var(--paper); }
+      body {
+        margin: 0 auto;
+        max-width: 42rem;
+        /* App 裡的網頁畫到螢幕邊緣：避開瀏海、主畫面指示條 */
+        padding: max(1rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(2.5rem, env(safe-area-inset-bottom))
+          max(1.25rem, env(safe-area-inset-left));
+        background: var(--paper);
+        color: var(--ink);
+        font-family: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', 'Noto Sans CJK TC', 'Heiti TC', system-ui, sans-serif;
+        font-size: 1.0625rem;
+        line-height: 1.8;
+        overflow-wrap: anywhere;
+      }
+      a { color: var(--accent); text-underline-offset: 0.18em; }
+      .top { display: flex; flex-wrap: wrap; gap: 0 1.25rem; border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; }
+      /* 好按：至少 44pt 高 */
+      .top a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+      h1 { font-size: 1.75rem; line-height: 1.35; margin: 0 0 0.25rem; }
+      h2 { font-size: 1.2rem; line-height: 1.4; margin: 2rem 0 0.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+      h3 { font-size: 1.05rem; line-height: 1.5; margin: 1.5rem 0 0.25rem; }
+      .meta { color: var(--ink-2); margin: 0 0 1rem; }
+      .faq { background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; padding: 0.1rem 1.1rem 0.6rem; margin: 0.75rem 0; }
+      .faq h3 { margin-top: 0.9rem; }
+      .faq p, .faq ol, .faq ul { margin: 0.4rem 0; }
+      ul, ol { padding-left: 1.3rem; }
+      li { margin: 0.3rem 0; }
+      .en { color: var(--ink-2); font-size: 0.95rem; line-height: 1.65; }
+      footer { margin-top: 2.5rem; color: var(--ink-2); font-size: 0.9rem; }
+    </style>
+  </head>
+  <body>
+    <nav class="top" aria-label="其他頁面">
+      <a href="./">← 回到日文自學教室</a>
+      <a href="./privacy.html">隱私權政策</a>
+    </nav>
+
+    <main>
+      <h1>支援與問題回報</h1>
+      <p class="meta">日文自學教室：網頁版 willisxu.github.io/nihongo-classroom，以及 iPhone、iPad App「日文教室」</p>
+
+      <h2>這是什麼</h2>
+      <p>給母語是繁體中文、零基礎的人用的日文自學教室，從五十音開始，一路學到 JLPT N4：</p>
+      <ul>
+        <li>五十音課程（第 1–8 課）、N5 初級課程（第 9–32 課）、N4 初級課程（第 33–56 課）：會話、文法、例句、單字、漢字、練習題和作業</li>
+        <li>假名測驗、手寫描字（照筆順寫，寫錯會說明原因）、動詞變化練習、錯題本</li>
+        <li>單字卡（間隔複習）、N4 模擬考、學習紀錄、學習地圖</li>
+      </ul>
+      <p>不需要帳號，學習紀錄只存在你的裝置上。網頁版另外有選用的 AI 家教（要用自己的 Anthropic API 金鑰）；App 版沒有 AI 家教。</p>
+
+      <h2>常見問題</h2>
+
+      <section class="faq">
+        <h3>學習紀錄存在哪裡？</h3>
+        <p><strong>App</strong>：存在這台 iPhone 或 iPad 的 App 裡，不會上傳。刪除 App 時會一起刪除。</p>
+        <p><strong>網頁版</strong>：存在你的瀏覽器裡。換瀏覽器、清除瀏覽資料，紀錄就不在了。</p>
+        <p>App、網頁版、不同的裝置，紀錄都是分開的；要搬過去，用下一題的備份。詳細見<a href="./privacy.html">隱私權政策</a>。</p>
+      </section>
+
+      <section class="faq">
+        <h3>換手機、換 iPad，紀錄怎麼搬？</h3>
+        <ol>
+          <li>在原本的裝置打開「設定」（右上角的齒輪），到「學習紀錄」按「匯出備份」，用分享選單存到「檔案」，或用 AirDrop、郵件傳到新的裝置。</li>
+          <li>在新的裝置打開「設定」→「學習紀錄」，按「匯入備份」，選剛才的備份檔。匯入前會列出備份和目前的紀錄讓你比較，確定了才換；匯入錯了可以按「復原」。</li>
+        </ol>
+        <p>App 和網頁版的備份檔互相通用。建議每兩週匯出一次，裝置遺失或損壞時才不會全部不見。</p>
+      </section>
+
+      <section class="faq">
+        <h3>沒有網路能用嗎？</h3>
+        <p><strong>App</strong>：可以。課程、練習、單字卡、模擬考都在 App 裡，發音用 iOS 內建的語音，完全不需要網路。</p>
+        <p><strong>網頁版</strong>：用瀏覽器開過一次之後，沒有網路也能上課、練習、複習單字卡。AI 家教要網路；有些瀏覽器的線上語音也要網路，離線時會改用裝置內建的語音。</p>
+      </section>
+
+      <section class="faq">
+        <h3>聽不到發音？</h3>
+        <ol>
+          <li>確認音量夠大、沒有開靜音模式，也看看是不是連著藍牙耳機或喇叭。</li>
+          <li>到「設定」→「發音」按「聽聽看」；也可以在「日文語音」換一個語音再試。</li>
+          <li>
+            裝置沒有日文語音：iPhone、iPad 到「設定」→「輔助使用」→「朗讀內容」→「聲音」→「日文」下載 Kyoko 或 Otoya（「加強版」比較自然），下載完再重新開啟 App 或網頁。Mac
+            到「系統設定」→「輔助使用」→「朗讀內容」→「系統語音」→「管理語音」加入日文；Windows 到「設定」→「時間與語言」→「語音」→「新增語音」加入日文。
+          </li>
+        </ol>
+      </section>
+
+      <section class="faq">
+        <h3>手寫描字怎麼用？</h3>
+        <p>
+          到「練習」→「手寫描字」，選要練的假名或漢字，用手指、Apple Pencil 或滑鼠照筆順一筆一筆寫：從藍色圓點開始寫，圓點上的數字是第幾筆。寫錯時會說明原因，同一筆錯兩次會自動示範；也可以先按「示範筆順」看一次。描熟了切到「默寫」，不看字自己寫。
+        </p>
+        <p>課文頁的「手寫這一課的漢字」「手寫這一課的字」會直接帶你去練那一課的字。</p>
+      </section>
+
+      <section class="faq">
+        <h3>怎麼回報問題、提出建議？</h3>
+        <p>
+          請寫信到 <a href="mailto:a95805@icloud.com">a95805@icloud.com</a>，或到
+          <a href="https://github.com/willisXu/nihongo-classroom/issues">GitHub 的問題回報頁</a>留言。請附上：用的是 App 還是網頁版、裝置和系統版本、在哪一頁、做了什麼、看到什麼、預期是什麼；有截圖更好。
+        </p>
+      </section>
+
+      <h2 lang="en">Support (English)</h2>
+      <p class="en" lang="en">
+        Nihongo Classroom is a self-study course for Traditional Chinese speakers learning Japanese from zero to JLPT N4: kana lessons, 48 N5 and N4 lessons with dialogues,
+        grammar, vocabulary, kanji and exercises, kana quizzes, stroke-order handwriting practice, verb conjugation drills, spaced-repetition flashcards and an N4 mock test.
+        No account is needed and your study records stay on your device; to move them to another device, use Export backup and Import backup under Settings › Study records.
+        The iPhone/iPad app works fully offline and has no AI tutor; the website offers an optional AI tutor that uses your own Anthropic API key. If you can’t hear the
+        pronunciation, check the volume and silent mode, and download a Japanese voice in iOS Settings › Accessibility › Spoken Content › Voices › Japanese. To report a
+        problem or ask a question, email <a href="mailto:a95805@icloud.com">a95805@icloud.com</a> or open an issue on
+        <a href="https://github.com/willisXu/nihongo-classroom/issues">GitHub</a>.
+      </p>
+    </main>
+
+    <footer>
+      <p>日文自學教室 · <a href="./privacy.html">隱私權政策</a> · <a href="./">回到日文自學教室</a></p>
+    </footer>
+  </body>
+</html>
