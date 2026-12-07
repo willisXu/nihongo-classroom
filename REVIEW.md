@@ -7,7 +7,7 @@
 - 日期與手機時間：手機時間調錯再調回、開著過夜換日、跨時區，讓卡片排到很久以後、「記住了」沒效、學習紀錄算錯。藏在各頁自己取現在時間的地方。
 - 只有真瀏覽器、iPhone 看得到：觸控目標小於 44pt、320 寬撐開整頁、連點時第二下落在換上來的按鈕、焦點掉到頁首。害到手機和 iPad 的使用者；測試在 Node 裡跑、沒有版面，npm test 全過也抓不到。
 - App 版和網頁版說法不一致：App 沒有 AI 家教、不連網路、紀錄存在「這台裝置」，網頁版有 AI 家教、紀錄在瀏覽器。只改了一邊的說明、課文、隱私權政策、支援頁或 App Store 文字，使用者和 App 審查會看到矛盾。
-- 沙箱過、Mac 不過：CI 是 Node 22，Mac 的代跑任務是 Node 24（12/07 起；12/01 是 20）；兩個版本行為不同的地方只有在 Mac 上跑才會壞，例如 7171f36 修的「上一個測試檔換掉的 window 留到下一個檔」（Node 24 上偶爾失敗）。.command、.sh 要照 macOS 的 bash 3.2 寫。
+- 沙箱過、Mac 不過：CI 是 Node 22，Mac 的代跑任務是 Node 24（12/07 起；12/01 是 20），版本不同的行為只有在 Mac 上跑才會壞；另外 vitest 設了 isolate: false，測試檔共用 worker，哪兩個檔排在一起每次不同，前一個檔留下的狀態會害到下一個（7171f36 修的就是這種，固定順序時 Node 20／22／24 都會失敗，跟版本無關），Mac 的核心數和 CI、沙箱不同，所以要在 Mac 上多跑幾次。.command、.sh 要照 macOS 的 bash 3.2 寫。
 - 離線版（service worker）害到裝成主畫面 App、離線用的人：部署後舊分頁載不到新檔、網路差時白畫面、更新失敗留下半套快取、改一行樣式讓九十幾個檔改名（重下約 1 MB）、和同一個 willisxu.github.io 底下的其他 App／另一份部署撞 App id、互刪快取。
 
 ## 高風險路徑
@@ -21,10 +21,13 @@
 - `src/styles/**` — 觸控 44pt、320 寬、深色模式：測試只擋規則被刪，實際大小要真瀏覽器量
 - `ios/**` — iOS 原生殼（WKWebView、自訂網址、PrivacyInfo、建置號）：要 Xcode 和 iPhone 實機，沙箱建不了
 - `src/lib/claude-api.ts` — 用使用者自己的 Claude 金鑰呼叫 api.anthropic.com：金鑰不能進日誌、錯誤訊息或別的網址，送出去的內容收不回
-- `src/lib/claude.ts` — AI 家教的提示詞與呼叫：只有網頁版有，App 版不能連網
+- `src/lib/claude.ts` — AI 家教的模型清單、費用估算、金鑰整理（normalizeApiKey）與錯誤型別
+- `src/data/tutor.ts` — AI 家教的系統提示詞和要送出的學習資料：決定送到 api.anthropic.com 的內容
 - `src/components/ApiKeySetup.tsx` — 輸入、檢查、存放金鑰的畫面（存進 apiKeyStore）
 - `src/pages/Tutor.tsx` — AI 家教頁：App 版不能出現
 - `vitest.config.ts` — 決定 npm test 跑哪些測試、要不要隔離（7171f36 剛改過）：範圍改窄會少跑，卻照樣通過
+- `index.html` — 網頁外殼：viewport、manifest、主畫面 App 的設定，錯了只有真手機看得出來
+- `start-windows.bat` — Windows 版的啟動檔，和 start-mac.command 做同一件事
 - `package.json` — engines（>=22.12；Mac 的代跑任務是 Node 24）、相依升級、postinstall（npm ci 時就會執行）
 
 ## 略過
