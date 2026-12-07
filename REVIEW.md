@@ -7,7 +7,7 @@
 - 日期與手機時間：手機時間調錯再調回、開著過夜換日、跨時區，讓卡片排到很久以後、「記住了」沒效、學習紀錄算錯。藏在各頁自己取現在時間的地方。
 - 只有真瀏覽器、iPhone 看得到：觸控目標小於 44pt、320 寬撐開整頁、連點時第二下落在換上來的按鈕、焦點掉到頁首。害到手機和 iPad 的使用者；測試在 Node 裡跑、沒有版面，npm test 全過也抓不到。
 - App 版和網頁版說法不一致：App 沒有 AI 家教、不連網路、紀錄存在「這台裝置」，網頁版有 AI 家教、紀錄在瀏覽器。只改了一邊的說明、課文、隱私權政策、支援頁或 App Store 文字，使用者和 App 審查會看到矛盾。
-- 沙箱過、Mac 不過：沙箱和 CI 是 Node 22 以上，Mac 是 Node 20；用到 Node 21 以後才有的東西（例如全域 navigator），只有 Willis 在 Mac 上跑才失敗。.command、.sh 要照 macOS 的 bash 3.2 寫。
+- 沙箱過、Mac 不過：CI 是 Node 22，Mac 的代跑任務是 Node 24（12/07 起；12/01 是 20）；兩個版本行為不同的地方只有在 Mac 上跑才會壞，例如 7171f36 修的「上一個測試檔換掉的 window 留到下一個檔」（Node 24 上偶爾失敗）。.command、.sh 要照 macOS 的 bash 3.2 寫。
 - 離線版（service worker）害到裝成主畫面 App、離線用的人：部署後舊分頁載不到新檔、網路差時白畫面、更新失敗留下半套快取、改一行樣式讓九十幾個檔改名（重下約 1 MB）、和同一個 willisxu.github.io 底下的其他 App／另一份部署撞 App id、互刪快取。
 
 ## 高風險路徑
@@ -20,7 +20,12 @@
 - `public/**` — manifest（App id 跟著網址，寫錯會和同網域的其他 App 撞成同一個）、圖示、隱私權與支援頁（App Store 填的網址）
 - `src/styles/**` — 觸控 44pt、320 寬、深色模式：測試只擋規則被刪，實際大小要真瀏覽器量
 - `ios/**` — iOS 原生殼（WKWebView、自訂網址、PrivacyInfo、建置號）：要 Xcode 和 iPhone 實機，沙箱建不了
-- `package.json` — engines（>=22.12，Mac 是 Node 20）、相依升級、postinstall（npm ci 時就會執行）
+- `src/lib/claude-api.ts` — 用使用者自己的 Claude 金鑰呼叫 api.anthropic.com：金鑰不能進日誌、錯誤訊息或別的網址，送出去的內容收不回
+- `src/lib/claude.ts` — AI 家教的提示詞與呼叫：只有網頁版有，App 版不能連網
+- `src/components/ApiKeySetup.tsx` — 輸入、檢查、存放金鑰的畫面（存進 apiKeyStore）
+- `src/pages/Tutor.tsx` — AI 家教頁：App 版不能出現
+- `vitest.config.ts` — 決定 npm test 跑哪些測試、要不要隔離（7171f36 剛改過）：範圍改窄會少跑，卻照樣通過
+- `package.json` — engines（>=22.12；Mac 的代跑任務是 Node 24）、相依升級、postinstall（npm ci 時就會執行）
 
 ## 略過
 - `package-lock.json` — 鎖檔：不逐行審；相依的變動看 package.json，另跑 npm ci、npm audit
@@ -31,7 +36,7 @@
 - 「重要」要附 file:line 和確認方式（指令與輸出，或一步步的推理）；確認不了寫「待確認」。
 - 摘要第一行寫數字：「重要 N、小問題 N、原本就有 N」；沒有就寫「沒有要修的」。
 - 不是這次改動造成的，標「原本就有」。
-- 環境：Willis 的 Mac（12/01 實測）macOS 27.0.1、/bin/bash 3.2.57、Node 20.20.2（npm 10.8.2）；repo 的 engines 要 Node >=22.12（npm 預設只警告），沙箱和 CI 是 Node 22，Mac 上要另外跑過才算。只有真瀏覽器或 iPhone 看得到：觸控 44pt、320 寬、service worker 更新與離線、分享選單匯出備份、iOS 語音、App（WKWebView）裡的畫面。
+- 環境：Willis 的 Mac（12/01 實測）macOS 27.0.1、/bin/bash 3.2.57、Node 24.23.0（12/07 代跑任務用的 node@24；12/01 是 20.20.2）；repo 的 engines 要 Node >=22.12（npm 預設只警告），CI 是 Node 22，Mac 上要另外跑過才算。只有真瀏覽器或 iPhone 看得到：觸控 44pt、320 寬、service worker 更新與離線、分享選單匯出備份、iOS 語音、App（WKWebView）裡的畫面。
 
 ## 驗證指令
 `npm ci && npm test && npm run build`（mac-rehearse 會在乾淨複本跑這一行）

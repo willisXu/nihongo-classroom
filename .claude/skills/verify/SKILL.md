@@ -96,9 +96,9 @@ kill $PV
 
 回報最前面先寫 6 行證據卡，再接原本的回報。證據卡寫成 6 個項目的清單、標籤用粗體，不要包在程式碼區塊裡（手機上才會自動換行）：
 
-- **結論：** <可以 commit／合併／上線；不能（原因）；inconclusive>｜**風險：** <高／中／低>（`node ~/.claude/hooks/willis-guards/tools/risk-tier.mjs --repo . <base>..HEAD`）
+- **結論：** <可以 commit／合併／上線；不能（原因）；inconclusive>｜**風險：** <高／中／低>（已 commit：`node ~/.claude/hooks/willis-guards/tools/risk-tier.mjs --repo . <base>..HEAD`；還沒 commit：拿 `git status --porcelain` 列出的檔對照 REVIEW.md 的高風險路徑，對到任何一條就是高）
 - **檢查：** <下面的檢查過了幾項；沒過的是哪一項>
-- **抓不到的：** <這次的檢查沒辦法確認的事，例如沒在 iPhone 實機或 Safari 上跑、沒用 Mac 的 Node 20 跑測試>
+- **抓不到的：** <這次的檢查沒辦法確認的事，例如沒在 iPhone 實機或 Safari 上跑、沒用 Mac 的 Node（12/07 起是 24）跑測試>
 - **怎麼退回：** <這次改動怎麼退回；只驗證沒改東西就寫「沒有改動」>
 - **你要做的：** <要 Willis 做的事；沒有寫「無」>
 - **證據：** <log、截圖、JSON 的路徑>
